@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NOBODY – A NEW BEGINNING</title>
+<meta name="claude:search" content="Trò chơi mô phỏng cuộc sống bằng tiếng Việt: người chơi sinh tồn 3 ngày ở thành phố lớn, đi làm kiếm tiền, ăn uống, ngủ trọ, trò chuyện với hàng xóm và đưa ra lựa chọn trong các sự kiện ngẫu nhiên. Giao diện 2D tối màu với khu phố vẽ bằng CSS, thanh chỉ số sức khỏe, năng lượng, tâm trạng, cơn đói. Life simulation, survival, resource management game.">
+
+<style>
+/* =========================================================
+   1. BIẾN MÀU & NỀN CHUNG
+   ========================================================= */
+:root{
+  --bg:#17191d; --panel:#23272e; --panel2:#2c3139; --border:#3a404a;
+  --text:#ddd6c8; --muted:#8d929a; --accent:#d4a24a; --accent2:#b9822f;
+  --good:#6f9e6a; --bad:#b65a4e; --blue:#5d8bab; --purple:#8a74a8;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI",Roboto,Arial,sans-serif;font-size:15px;line-height:1.5;overflow-x:hidden}
+button{font-family:inherit;cursor:pointer}
+.hidden{display:none!important}
+
+/* =========================================================
+   2. MÀN HÌNH MỞ ĐẦU
+   ========================================================= */
+#intro{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:safe center;overflow-y:auto;
+  background:radial-gradient(ellipse at center,#262a31 0%,#0e0f12 75%);padding:24px;text-align:center}
+#intro h1{font-size:clamp(28px,5vw,52px);letter-spacing:6px;color:var(--accent);margin-bottom:6px;text-shadow:0 0 18px rgba(212,162,74,.25)}
+#intro .sub{color:var(--muted);letter-spacing:4px;margin-bottom:34px;font-size:13px}
+#intro .lines{max-width:680px}
+#intro .lines p{opacity:0;animation:fadeIn 1s forwards;margin:8px 0;font-size:clamp(15px,2vw,18px);color:#cfc8b8}
+#intro .lines p.strong{color:#fff;font-weight:600}
+@keyframes fadeIn{to{opacity:1}}
+@media (max-height:560px){#intro h1{font-size:26px;margin-bottom:0}#intro .sub{margin-bottom:10px}#intro .lines p{margin:3px 0;font-size:14px}.btn-big{margin-top:12px;padding:10px 34px}}
+.btn-big{margin-top:34px;padding:14px 44px;font-size:18px;font-weight:700;letter-spacing:3px;background:var(--accent);color:#1b1b1b;
+  border:none;border-radius:4px;opacity:0;animation:fadeIn 1s forwards;box-shadow:0 4px 0 var(--accent2)}
+.btn-big:hover{filter:brightness(1.1)}
+.btn-big:active{transform:translateY(2px);box-shadow:0 2px 0 var(--accent2)}
+
+/* =========================================================
+   3. HUD – chỉ số nhân vật ở góc dưới trái
+   ========================================================= */
+body.playing{overflow:hidden}
+#hud{position:fixed;left:12px;bottom:12px;z-index:10;display:flex;align-items:center;gap:14px;max-width:calc(100vw - 24px);
+  background:rgba(20,22,26,.88);border:1px solid var(--border);border-radius:10px;padding:8px 14px;backdrop-filter:blur(6px);
+  box-shadow:0 6px 24px rgba(0,0,0,.45);transform-origin:bottom left}
+.hud-top{display:flex;gap:10px;align-items:center;flex-shrink:0}
+#hud .avatar{width:54px;height:54px;font-size:30px;border-width:2px}
+.hud-name{font-weight:700;font-size:15px;color:#fff;white-space:nowrap}
+.hud-name small{font-weight:400;color:var(--muted);font-size:12px}
+.hud-meta{font-size:12px;color:#cfc8b8;white-space:nowrap}
+#tb-money{color:var(--accent);font-size:18px;font-weight:800;line-height:1.2}
+.hud-bars{display:grid;grid-template-columns:repeat(2,150px);gap:4px 14px}
+.bar{height:8px;background:#0f1114;border:1px solid var(--border);border-radius:6px;overflow:hidden;margin-top:1px}
+.bar>div{height:100%;transition:width .5s,background .5s}
+.bar-row{display:flex;justify-content:space-between;font-size:12px;line-height:1.3}
+.bar-row b{color:#fff}
+#hud .status-tags{margin:0;flex-direction:column;flex-wrap:nowrap;gap:3px;align-items:flex-start}
+#hud .stag{font-size:11px;white-space:nowrap;padding:1px 8px}
+@media (max-width:760px){#hud .status-tags{display:none}}
+@media (max-width:560px){.hud-bars{grid-template-columns:repeat(2,110px)}}
+@media (max-height:520px){#hud{transform:scale(.62);bottom:6px;left:6px}#game #corner{top:6px;right:6px;gap:5px}#game #corner button{min-width:36px;height:36px;font-size:13px;padding:0 8px}}
+
+/* =========================================================
+   4. NÚT GÓC PHẢI & MENU
+   ========================================================= */
+#game{position:fixed;inset:0;overflow:hidden;background:#0d1020}
+#corner{position:fixed;top:12px;right:12px;z-index:12;display:flex;gap:8px}
+#corner button{min-width:44px;height:44px;padding:0 12px;background:rgba(20,22,26,.85);color:var(--text);border:1px solid var(--border);
+  border-radius:8px;font-size:16px;font-weight:600;backdrop-filter:blur(6px)}
+#corner button:hover{border-color:var(--accent);color:#fff}
+#btn-menu{color:var(--accent)!important;border-color:var(--accent2)!important}
+#btn-reset{color:var(--bad)!important}
+#night-banner{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:11;background:rgba(43,36,64,.92);border:1px solid var(--purple);
+  color:#d8ccf0;padding:8px 16px;border-radius:20px;font-size:14px;white-space:nowrap;max-width:calc(100vw - 260px);overflow:hidden;text-overflow:ellipsis}
+#drawer-bg{position:fixed;inset:0;z-index:14;background:rgba(0,0,0,.4)}
+#drawer{position:fixed;top:0;right:0;bottom:0;z-index:15;width:min(360px,92vw);background:var(--bg);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;transform:translateX(100%);transition:transform .25s;box-shadow:-10px 0 30px rgba(0,0,0,.5)}
+#drawer.open{transform:none}
+.dr-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border)}
+.dr-head h2{font-size:17px;color:var(--accent);letter-spacing:2px}
+.dr-head button{background:none;border:none;color:var(--muted);font-size:26px;line-height:1;width:44px;height:44px}
+.dr-body{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column}
+.dr-body .card{margin-bottom:12px}
+.dr-body .card.grow{flex:1;display:flex;flex-direction:column;min-height:200px}
+.dr-body #log{max-height:none;flex:1}
+.profile div{font-size:14px}.profile span{color:var(--muted)}
+#rotate-hint{display:none}
+@media (orientation:portrait) and (max-width:700px){
+  #rotate-hint{display:block;position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:11;background:rgba(20,22,26,.9);border:1px solid var(--accent2);
+    padding:6px 12px;border-radius:16px;font-size:13px;white-space:nowrap}
+  #hud{padding:8px 10px}#hud .avatar{width:48px;height:48px}
+}
+
+/* =========================================================
+   5. KHU PHỐ – sân khấu thiết kế cao 720px, tự co giãn phủ kín màn hình
+   ========================================================= */
+#city{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;transition:background 1s;
+  background:linear-gradient(#7f97a6 0%,#a9b3a9 60%,#b8a88a 100%)}
+#city[data-phase="dusk"]{background:linear-gradient(#4b4a68 0%,#a86f58 60%,#c99263 100%)}
+#city[data-phase="night"]{background:linear-gradient(#0d1020 0%,#1d2238 60%,#2a2c3e 100%)}
+.sun{position:absolute;top:80px;right:22%;width:72px;height:72px;border-radius:50%;background:#efe2b0;box-shadow:0 0 50px #efe2b0;transition:all 1s}
+#city[data-phase="dusk"] .sun{background:#e59a62;box-shadow:0 0 50px #e59a62;top:260px}
+#city[data-phase="night"] .sun{background:#d9dbe6;box-shadow:0 0 26px #aab;width:52px;height:52px;top:70px}
+.skyline{position:absolute;left:0;right:0;bottom:146px;height:360px;display:flex;align-items:flex-end;gap:6px;opacity:.35;padding:0 8px}
+.skyline span{flex:1;background:#3b4048;border-radius:2px 2px 0 0}
+#city[data-phase="night"] .skyline{opacity:.6}
+.row{position:absolute;left:0;right:0;bottom:146px;display:flex;align-items:flex-end;justify-content:space-around;padding:0 2%;gap:12px}
+.loc{position:relative;flex:1;max-width:230px;background:var(--c,#6b5b4e);border:3px solid rgba(0,0,0,.45);border-bottom:none;
+  border-radius:4px 4px 0 0;cursor:pointer;transition:transform .15s,filter .15s;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.loc:hover{transform:translateY(-8px);filter:brightness(1.15)}
+.loc:hover .sign{background:var(--accent);color:#1b1b1b}
+.loc .roof{position:absolute;top:-22px;left:-12px;right:-12px;height:24px;background:rgba(0,0,0,.45);border-radius:4px 4px 0 0}
+.loc .sign{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#1c1e22;color:var(--text);font-size:16px;font-weight:700;
+  padding:4px 12px;border-radius:4px;white-space:nowrap;border:1px solid #000;transition:all .15s;z-index:2}
+.loc .win{position:absolute;top:60px;left:16px;right:16px;bottom:96px;
+  background:repeating-linear-gradient(90deg,transparent 0 8px,rgba(30,34,40,.85) 8px 30px,transparent 30px 38px),
+             repeating-linear-gradient(0deg,transparent 0 12px,var(--c,#6b5b4e) 12px 22px)}
+#city[data-phase="night"] .loc .win{background:repeating-linear-gradient(90deg,transparent 0 8px,rgba(242,201,110,.75) 8px 30px,transparent 30px 38px),
+             repeating-linear-gradient(0deg,transparent 0 12px,var(--c,#6b5b4e) 12px 22px)}
+.loc .door{width:46px;height:66px;background:#26211d;border:3px solid rgba(0,0,0,.5);border-bottom:none;position:relative;z-index:1}
+.loc .icon{position:absolute;bottom:80px;font-size:46px;z-index:2;filter:drop-shadow(0 3px 3px rgba(0,0,0,.5))}
+.deco{flex:0 0 120px;height:270px;position:relative;opacity:.9}
+.deco .crane{position:absolute;bottom:0;left:50px;width:9px;height:270px;background:repeating-linear-gradient(0deg,#c89a3a 0 8px,#3b3b3b 8px 14px)}
+.deco .arm{position:absolute;top:0;left:-16px;width:150px;height:9px;background:#c89a3a}
+.deco .scaf{position:absolute;bottom:0;left:0;right:0;height:100px;border:3px dashed #8a7a5e;background:rgba(120,100,70,.3)}
+.sidewalk{position:absolute;left:0;right:0;bottom:120px;height:26px;background:#8b8478;border-top:4px solid #6e675c}
+#city[data-phase="night"] .sidewalk{background:#4a4740}
+.road{position:absolute;left:0;right:0;bottom:0;height:120px;background:#33363b}
+.road::after{content:"";position:absolute;left:0;right:0;top:58px;height:5px;background:repeating-linear-gradient(90deg,#d8c76a 0 44px,transparent 44px 88px)}
+.lamp{position:absolute;bottom:146px;width:6px;height:160px;background:#2a2a2a}
+.lamp::before{content:"";position:absolute;top:-8px;left:-9px;width:24px;height:11px;background:#444;border-radius:5px}
+#city[data-phase="night"] .lamp::after{content:"";position:absolute;top:-2px;left:-46px;width:98px;height:200px;background:radial-gradient(ellipse at top,rgba(255,220,130,.35),transparent 70%)}
+.sp-wrap{zoom:1.7}
+.npc{position:absolute;bottom:124px;transform:translateX(-50%);z-index:3;cursor:pointer;display:flex;flex-direction:column;align-items:center;transition:transform .15s}
+.npc:hover{transform:translateX(-50%) translateY(-5px) scale(1.05)}
+.npc .tag,#ti .tag,#thief .tag{font-size:14px!important;padding:2px 10px!important;border-radius:10px!important}
+.npc .tag{background:#1c1e22;color:#f0e6cc;border:1px solid #000;white-space:nowrap}
+.npc .bubble{position:absolute;top:-18px;right:-16px;z-index:4;font-size:22px;animation:bob 1.4s infinite}
+@keyframes bob{50%{transform:translateY(-3px)}}
+.car{position:absolute;bottom:14px;font-size:48px;animation:drive 16s linear infinite}
+@keyframes drive{from{left:-80px}to{left:105%}}
+.city-hint{position:absolute;top:16px;left:16px;background:rgba(20,22,26,.75);padding:6px 12px;border-radius:6px;font-size:15px;color:#ddd}
+
+/* ---------- Nhân vật dạng sprite ---------- */
+#city{cursor:pointer}
+.sp{position:relative;width:44px;height:80px}
+.sp-head{position:absolute;top:0;left:8px;width:28px;height:28px;border-radius:50%;background:var(--skin);box-shadow:inset 0 5px 0 var(--hair);
+  overflow:hidden;border:1.5px solid rgba(0,0,0,.4);z-index:2}
+.sp-head::before{content:"";position:absolute;top:12px;left:8px;width:3px;height:3px;border-radius:50%;background:#222;box-shadow:9px 0 #222}
+.sp-head::after{content:"";position:absolute;top:16px;left:9px;width:8px;height:4px;border-bottom:2px solid #6b3b2b;border-radius:0 0 6px 6px}
+.sp-head.has-img{box-shadow:none;background:#000}
+.sp-head.has-img::before,.sp-head.has-img::after{display:none}
+.sp-head img{width:100%;height:100%;object-fit:cover;display:block}
+.sp-body{position:absolute;top:26px;left:9px;width:26px;height:24px;background:var(--shirt);border-radius:8px 8px 5px 5px;border:1.5px solid rgba(0,0,0,.3)}
+.sp.fat .sp-body{left:6px;width:32px;height:25px;border-radius:13px 13px 11px 11px}
+.o-tank .sp-body::before{content:"";position:absolute;top:-1px;left:50%;transform:translateX(-50%);width:12px;height:8px;background:var(--skin);border-radius:0 0 8px 8px}
+.sp-body .apron{position:absolute;top:9px;left:4px;right:4px;bottom:-16px;background:#ece6da;border-radius:2px 2px 4px 4px;z-index:2}
+.sp-arm{position:absolute;top:28px;width:7px;height:21px;border-radius:4px;background:linear-gradient(var(--sleeve) 0 35%,var(--skin) 35%);
+  border:1px solid rgba(0,0,0,.3);transform-origin:top center}
+.sp-arm.l{left:3px}.sp-arm.r{right:3px}
+.sp.fat .sp-arm.l{left:0}.sp.fat .sp-arm.r{right:0}
+.sp-shorts{position:absolute;top:48px;left:10px;width:24px;height:12px;background:var(--pants);border-radius:2px 2px 3px 3px;border:1.5px solid rgba(0,0,0,.3);z-index:1}
+.sp.fat .sp-shorts{left:8px;width:28px}
+.sp-shorts::after{content:"";position:absolute;left:50%;bottom:0;width:2px;height:6px;background:rgba(0,0,0,.35)}
+.sp-leg{position:absolute;top:57px;width:8px;height:19px;background:var(--leg);border-radius:2px;transform-origin:top center;border:1px solid rgba(0,0,0,.25)}
+.sp-leg.l{left:13px}.sp-leg.r{left:23px}
+.sp-leg::after{content:"";position:absolute;bottom:-3px;left:-2px;width:11px;height:4px;background:#2b2b2b;border-radius:2px}
+.sp-leg::after{background:var(--shoe)}
+/* Ti Mập: dép lê */
+.o-tank .sp-leg::after{height:3px;bottom:-2px;left:-2px;width:12px;border-radius:3px}
+.o-tank .sp-leg::before{content:"";position:absolute;bottom:0;left:1px;width:6px;height:3px;border:2px solid var(--shoe);border-bottom:none;border-radius:4px 4px 0 0}
+/* Vest giám đốc */
+.o-suit .sp-body{height:27px;border-radius:7px 7px 3px 3px}
+.o-suit .sp-body::before{content:"";position:absolute;top:-1px;left:50%;transform:translateX(-50%);border-left:6px solid transparent;border-right:6px solid transparent;border-top:13px solid #f4f4f4}
+.o-suit .sp-body .tie{position:absolute;top:2px;left:50%;transform:translateX(-50%);width:3px;height:13px;background:#b3262b;border-radius:0 0 2px 2px}
+.o-suit .sp-arm,.o-thief .sp-arm{background:linear-gradient(var(--sleeve) 0 86%,var(--skin) 86%)}
+/* Hot girl: áo croptop, váy ngắn, giày, túi xách */
+.o-hot .sp-body{left:11px;width:22px;background:linear-gradient(var(--shirt) 0 62%,var(--skin) 62%);border-radius:8px 8px 4px 4px}
+.o-hot .sp-arm{width:6px}.o-hot .sp-arm.l{left:6px}.o-hot .sp-arm.r{right:6px}
+.o-hot .sp-arm.r::after{content:"";position:absolute;bottom:-7px;left:-3px;width:11px;height:9px;background:var(--bag);border-radius:3px;border:1px solid rgba(0,0,0,.3)}
+.o-hot .sp-shorts{left:9px;width:26px;height:13px;border:none;clip-path:polygon(18% 0,82% 0,100% 100%,0 100%)}
+.o-hot .sp-shorts::after{display:none}
+.o-hot .sp-leg{width:6px;border:none}.o-hot .sp-leg.l{left:15px}.o-hot .sp-leg.r{left:23px}
+.o-hot .sp-leg::after{width:8px;left:-1px;height:4px;border-radius:3px 3px 1px 1px}
+.sp-bun{position:absolute;top:-9px;left:14px;width:16px;height:13px;background:var(--hair);border-radius:50%;z-index:3}
+.sp-bun::after{content:"✦";position:absolute;top:-8px;left:10px;font-size:10px;color:#e6edf7;text-shadow:0 0 3px #fff}
+/* Tên trộm */
+.sp-hood{position:absolute;top:-3px;left:5px;width:34px;height:34px;border-radius:50% 50% 40% 40%;border:5px solid #111;border-bottom:none;z-index:3}
+.o-thief .sp-head{box-shadow:inset 0 -12px 0 #1a1a1a}
+.o-thief .sp-head::after{display:none}
+#thief{position:absolute;bottom:116px;z-index:7;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;cursor:crosshair;padding:8px}
+#thief .tag{background:#b3262b;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px}
+#thief.fleeing{pointer-events:none}
+.alert{position:absolute;top:-34px;font-size:30px;animation:bob .5s infinite}
+#ti .alert{display:none}#ti.alerted .alert{display:block}
+.sp-lhair{position:absolute;top:3px;left:5px;width:34px;height:36px;background:var(--hair);border-radius:15px 15px 6px 6px}
+.flip{transform:scaleX(-1)}
+.flip .sp-head img{transform:scaleX(-1)}
+.walking .sp{animation:bobw .3s infinite alternate}
+.walking .sp-leg.l,.walking .sp-arm.r{animation:swingA .3s infinite alternate}
+.walking .sp-leg.r,.walking .sp-arm.l{animation:swingB .3s infinite alternate}
+@keyframes swingA{from{transform:rotate(24deg)}to{transform:rotate(-24deg)}}
+@keyframes swingB{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}
+@keyframes bobw{to{transform:translateY(-2px)}}
+#ti{position:absolute;bottom:124px;left:10%;z-index:6;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none}
+#ti .tag{background:var(--accent);color:#1b1b1b;font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px;white-space:nowrap}
+.target-dot{position:absolute;width:26px;height:10px;border:3px solid var(--accent);border-radius:50%;transform:translate(-50%,50%);z-index:2;pointer-events:none;animation:fadeOut .8s forwards}
+@keyframes fadeOut{to{opacity:0;transform:translate(-50%,50%) scale(1.8)}}
+@media (prefers-reduced-motion:reduce){.walking .sp,.walking .sp-leg,.walking .sp-arm{animation:none}}
+.fimg{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.avatar{position:relative;overflow:visible}
+.avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.avatar .mood{position:absolute;right:-6px;bottom:-4px;font-size:22px}
+.npc-head .face{width:56px;height:56px;display:flex;align-items:center;justify-content:center}
+
+/* =========================================================
+   6. PANEL BÊN PHẢI (NHÂN VẬT + NHẬT KÝ)
+   ========================================================= */
+.card{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:14px;margin-bottom:14px}
+.card h3{font-size:13px;color:var(--accent);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px;border-bottom:1px solid var(--border);padding-bottom:6px}
+.char{display:flex;gap:12px;align-items:center}
+.avatar{width:72px;height:72px;border-radius:50%;background:#3a3f48;display:flex;align-items:center;justify-content:center;font-size:40px;border:3px solid var(--accent2);flex-shrink:0}
+.char-info div{font-size:14px}
+.char-info span{color:var(--muted)}
+.status-tags{margin-top:10px;display:flex;flex-wrap:wrap;gap:5px}
+.stag{font-size:12px;padding:2px 8px;border-radius:10px;background:#3a3f48}
+.stag.bad{background:#5a2f2a;color:#f0c2b9}
+.stag.good{background:#2f4a2d;color:#c8e6c2}
+.goal{font-size:13px;color:#cfc8b8;background:var(--panel2);padding:8px 10px;border-left:3px solid var(--accent);border-radius:3px}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.quick button{background:var(--panel2);color:var(--text);border:1px solid var(--border);padding:8px;border-radius:4px;font-size:13px;text-align:left}
+.quick button:hover{border-color:var(--accent);color:#fff}
+#log{max-height:260px;overflow-y:auto;font-size:13px}
+#log div{padding:4px 0;border-bottom:1px dashed #333840}
+#log .t{color:var(--muted);font-size:11px;margin-right:4px}
+#log .plus{color:#9fd19a}
+#log .minus{color:#e39a8f}
+
+/* =========================================================
+   7. HỘP THOẠI (MODAL)
+   ========================================================= */
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:20;display:flex;align-items:center;justify-content:center;padding:16px}
+#modal .box{background:var(--panel);border:2px solid var(--border);border-radius:8px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.6);animation:pop .18s}
+@keyframes pop{from{transform:scale(.95);opacity:0}}
+#modal .head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#1f2228;border-bottom:1px solid var(--border);position:sticky;top:0}
+#modal .head h2{font-size:18px;color:var(--accent)}
+#modal .x{background:none;border:none;color:var(--muted);font-size:22px;line-height:1}
+#modal .x:hover{color:#fff}
+#modal .body{padding:16px}
+#modal .foot{padding:0 16px 16px;display:flex;flex-direction:column;gap:8px}
+.desc{color:#bdb6a6;font-size:14px;margin-bottom:12px;font-style:italic}
+.story{white-space:pre-line;margin-bottom:8px}
+.msg{padding:9px 12px;border-radius:4px;margin-bottom:12px;font-size:14px;background:#2d3a2c;border-left:3px solid var(--good)}
+.msg.err{background:#3d2a27;border-left-color:var(--bad)}
+.chip{display:inline-block;font-size:12px;padding:0 7px;border-radius:9px;margin:2px 2px 0 0;font-weight:600}
+.chip.p{background:#2f4a2d;color:#bfe3b9}
+.chip.n{background:#5a2f2a;color:#f3c4bb}
+.act{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;background:var(--panel2);border:1px solid var(--border);
+  color:var(--text);padding:10px 12px;border-radius:5px;text-align:left;transition:all .12s}
+.act:hover:not(:disabled){border-color:var(--accent);background:#353b45}
+.act:disabled{opacity:.55;cursor:not-allowed}
+.act .l{font-weight:600}
+.act .s{font-size:12px;color:var(--muted)}
+.act .why{font-size:12px;color:#e39a8f}
+.act .r{font-size:20px}
+.act.primary{background:#4a3a1f;border-color:var(--accent2)}
+.act.danger{border-color:#6b3a33}
+.section-t{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:6px 0 2px}
+table.info{width:100%;border-collapse:collapse;margin:8px 0}
+table.info td{padding:6px 8px;border-bottom:1px solid var(--border);font-size:14px}
+table.info td:last-child{text-align:right;font-weight:700}
+.npc-head{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.npc-head .face{font-size:44px}
+.say{background:#1f2228;border-radius:6px;padding:10px 12px;margin-bottom:10px;position:relative;border:1px solid var(--border)}
+.say.me{background:#2d2a22;border-color:#5a4a2a;text-align:right}
+
+/* =========================================================
+   8. TOAST & MÀN HÌNH KẾT THÚC
+   ========================================================= */
+#toasts{position:fixed;top:66px;right:12px;align-items:flex-end;z-index:40;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.toast{background:#2b2f37;border:1px solid var(--accent);padding:8px 14px;border-radius:4px;font-size:14px;animation:pop .2s;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+#ending{position:fixed;inset:0;z-index:45;background:rgba(10,11,14,.96);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
+#ending .box{max-width:620px;width:100%;text-align:center}
+#ending .tag{letter-spacing:4px;color:var(--muted);font-size:13px}
+#ending h1{font-size:clamp(28px,5vw,44px);margin:6px 0 12px;letter-spacing:3px}
+#ending .story{color:#cfc8b8;margin-bottom:18px}
+#ending table.info{background:var(--panel);border:1px solid var(--border);border-radius:6px;text-align:left}
+</style>
+</head>
+<body>
+
+<!-- ================= MÀN HÌNH MỞ ĐẦU ================= -->
+<div id="intro">
+  <h1>NOBODY</h1>
+  <div class="sub">A NEW BEGINNING</div>
+  <div class="lines" id="intro-lines"></div>
+  <button class="btn-big" id="btn-start">BẮT ĐẦU</button>
+</div>
+
+<!-- ================= GAME ================= -->
+<div id="game" class="hidden">
+  <!-- Khu phố (sân khấu co giãn) -->
+  <div id="city" data-phase="day">
+    <div class="sun"></div>
+    <div class="city-hint">Bấm vào địa điểm hoặc nhân vật để tương tác</div>
+    <div class="skyline" id="skyline"></div>
+    <div class="row">
+      <div class="loc" data-loc="room" style="--c:#6d5a4b;height:300px"><div class="roof"></div><div class="sign">PHÒNG TRỌ</div><div class="win"></div><div class="icon">🛏️</div><div class="door"></div></div>
+      <div class="loc" data-loc="job" style="--c:#4f6273;height:430px"><div class="roof"></div><div class="sign">TT VIỆC LÀM</div><div class="win"></div><div class="icon">📋</div><div class="door"></div></div>
+      <div class="deco"><div class="crane"><div class="arm"></div></div><div class="scaf"></div></div>
+      <div class="loc" data-loc="food" style="--c:#8a5a3c;height:270px"><div class="roof" style="background:repeating-linear-gradient(90deg,#a3392f 0 20px,#e6dccb 20px 40px)"></div><div class="sign">QUÁN CƠM</div><div class="win"></div><div class="icon">🍜</div><div class="door"></div></div>
+      <div class="loc" data-loc="street" style="--c:#56605a;height:360px"><div class="roof"></div><div class="sign">PHỐ CHỢ</div><div class="win"></div><div class="icon">🚦</div><div class="door"></div></div>
+      <div class="loc" data-loc="net" style="--c:#4b4766;height:320px"><div class="roof"></div><div class="sign">QUÁN NET</div><div class="win"></div><div class="icon">💻</div><div class="door"></div></div>
+    </div>
+    <div class="lamp" style="left:22%"></div>
+    <div class="lamp" style="left:58%"></div>
+    <div class="lamp" style="left:88%"></div>
+    <div class="sidewalk"></div>
+    <div class="road"><div class="car">🛵</div><div class="car" style="animation-delay:-8s;animation-duration:20s">🚕</div></div>
+    <div class="npc" data-npc="bom" style="left:24%"></div>
+    <div class="npc" data-npc="wang" style="left:52%"></div>
+    <div class="npc" data-npc="nhi" style="left:72%"></div>
+    <div id="ti"></div>
+    <div id="thief" class="hidden"></div>
+  </div>
+
+  <div id="night-banner" class="hidden">🌙 Đã sau 22:00 – về <b>Phòng trọ</b> ngủ thôi! Mọi hoạt động phải xong trước 24:00.</div>
+  <div id="rotate-hint">📱 Xoay ngang điện thoại để chơi rõ hơn</div>
+
+  <!-- Nút góc phải -->
+  <div id="corner">
+    <button id="btn-menu" title="Mục tiêu, đi nhanh, nhật ký">☰ Menu</button>
+    <button id="btn-full" title="Toàn màn hình">⛶</button>
+    <button id="btn-sound" title="Bật/tắt âm thanh">🔊</button>
+    <button id="btn-reset" title="Chơi lại">↺</button>
+  </div>
+
+  <!-- Chỉ số nhân vật – góc dưới trái -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="avatar" id="avatar">🙂</div>
+      <div>
+        <div class="hud-name" id="c-name"></div>
+        <div class="hud-meta">📅 Ngày <b id="tb-day">1/3</b> · 🕒 <b id="tb-time">07:00</b></div>
+        <div id="tb-money">0₫</div>
+      </div>
+    </div>
+    <div class="hud-bars">
+      <div><div class="bar-row"><span>❤️ Sức khỏe</span><b id="v-health"></b></div><div class="bar"><div id="b-health"></div></div></div>
+      <div><div class="bar-row"><span>⚡ Năng lượng</span><b id="v-energy"></b></div><div class="bar"><div id="b-energy"></div></div></div>
+      <div><div class="bar-row"><span>🙂 Tâm trạng</span><b id="v-mood"></b></div><div class="bar"><div id="b-mood"></div></div></div>
+      <div><div class="bar-row"><span>🍚 Đói</span><b id="v-hunger"></b></div><div class="bar"><div id="b-hunger"></div></div></div>
+    </div>
+    <div class="status-tags" id="c-status"></div>
+  </div>
+
+  <!-- Menu trượt -->
+  <div id="drawer-bg" class="hidden"></div>
+  <div id="drawer">
+    <div class="dr-head"><h2>MENU</h2><button id="btn-drawer-close" title="Đóng">×</button></div>
+    <div class="dr-body">
+      <div class="card profile">
+        <h3>Hồ sơ</h3>
+        <div><span>Họ tên:</span> <b id="c-fullname"></b></div>
+        <div><span>Tuổi:</span> <b id="c-age"></b></div>
+        <div><span>Nghề nghiệp:</span> <b id="c-job"></b></div>
+        <div><span>Chỗ ở:</span> <b id="c-home"></b></div>
+      </div>
+      <div class="card">
+        <h3>Mục tiêu hôm nay</h3>
+        <div class="goal" id="goal"></div>
+      </div>
+      <div class="card">
+        <h3>Đi nhanh</h3>
+        <div class="quick">
+          <button data-loc="room">🛏️ Phòng trọ</button>
+          <button data-loc="job">📋 Việc làm</button>
+          <button data-loc="food">🍜 Quán cơm</button>
+          <button data-loc="street">🚦 Phố chợ</button>
+          <button data-loc="net">💻 Quán net</button>
+        </div>
+      </div>
+      <div class="card grow">
+        <h3>Nhật ký</h3>
+        <div id="log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= MODAL / TOAST / ENDING ================= -->
+<div id="modal" class="hidden"><div class="box"><div class="head"><h2 id="m-title"></h2><button class="x" id="m-close">×</button></div><div class="body" id="m-body"></div><div class="foot" id="m-foot"></div></div></div>
+<div id="toasts"></div>
+<div id="ending" class="hidden"><div class="box" id="ending-box"></div></div>
+
+<script>
+/* =========================================================
+   1. CẤU HÌNH GAME – sửa ở đây để cân bằng lại game
+   ========================================================= */
+const CFG = {
+  player:   { name: 'Ti Mập', fullName: 'Lê Quang Trường Ân', age: 30 },
+  start:    { money: 500000, health: 100, energy: 80, mood: 70, hunger: 20, day: 1, time: 7 * 60 },
+  maxDay:   3,
+  rent:     100000,          // tiền trọ mỗi đêm
+  wakeTime: 7 * 60,          // 07:00
+  warnTime: 22 * 60,         // 22:00 nhắc đi ngủ
+  dayEnd:   24 * 60,         // không hoạt động quá 24:00
+  hungerPerHour: 5,          // đói tăng mỗi giờ
+  interviewDeadline: 17 * 60,
+  endingA_money: 800000,     // cần có để đạt kết thúc A
+  endingC_money: 100000      // dưới mức này => kết thúc C
+};
+
+const INTRO_TEXT = [
+  'Thành phố này không dành cho những kẻ yếu đuối.',
+  'Lê Quang Trường Ân (Tức Ti Mập), 30 tuổi, Dirty old man, vừa đặt chân đến thành phố với một chiếc ba lô cũ và 500.000 đồng trong túi.',
+  '*Không người thân.',
+  '*Không công việc.',
+  '*Không nơi để trở về.',
+  'Trước mắt Ti Mập là một thành phố rộng lớn với hàng nghìn cơ hội... nhưng cũng đầy rẫy khó khăn.',
+  '*Liệu cậu có thể tồn tại và tìm được con đường cho riêng mình?'
+];
+
+const JOBS = [
+  { id: 'construction', name: 'Phụ hồ công trường', icon: '🏗️', hours: 4, pay: 250000, energy: 35, health: 5, mood: -6, minEnergy: 50, minHealth: 30,
+    desc: 'Khuân gạch, trộn vữa dưới nắng gắt. Việc nặng – cần thể lực tốt.' },
+  { id: 'flyer', name: 'Phát tờ rơi', icon: '📄', hours: 3, pay: 150000, energy: 20, health: 0, mood: -4, minEnergy: 20, minHealth: 0,
+    desc: 'Đứng ngã tư phát tờ rơi quảng cáo. Nhẹ nhàng nhưng nhàm chán.' },
+  { id: 'delivery', name: 'Giao đồ ăn', icon: '🛵', hours: 4, pay: 300000, energy: 30, health: 0, mood: -3, minEnergy: 40, minHealth: 20,
+    desc: 'Chạy xe giao đồ ăn khắp thành phố. Lương khá, cần sức bền.' }
+];
+
+const FOODS = [
+  { id: 'noodle', name: 'Mì gói', icon: '🍜', price: 15000, hunger: 15, mood: 0 },
+  { id: 'bread',  name: 'Bánh mì', icon: '🥖', price: 20000, hunger: 20, mood: 2 },
+  { id: 'rice',   name: 'Cơm phần', icon: '🍱', price: 40000, hunger: 40, mood: 5 }
+];
+
+const STAT_NAMES = { health: 'Sức khỏe', energy: 'Năng lượng', mood: 'Tâm trạng', hunger: 'Đói', money: 'Tiền' };
+
+/* =========================================================
+   2. TRẠNG THÁI
+   ========================================================= */
+let S = null;
+
+function newState() {
+  return {
+    ...CFG.start,
+    earned: 0, spent: 0, jobsDone: 0,
+    jobsToday: [], dayFlags: {}, flags: {},
+    rentDebt: 0, homeless: false, sleptInRoom: true,
+    stableJob: false, occupation: 'Thất nghiệp',
+    interviewDone: false, over: false,
+    log: []
+  };
+}
+
+/* =========================================================
+   3. TIỆN ÍCH
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+const fmt = n => Math.round(n).toLocaleString('vi-VN') + '₫';
+const pad = n => String(n).padStart(2, '0');
+const fmtTime = m => pad(Math.floor(m / 60)) + ':' + pad(Math.round(m % 60));
+const dur = m => m >= 60 ? (m % 60 ? `${Math.floor(m / 60)} giờ ${m % 60} phút` : `${m / 60} giờ`) : `${m} phút`;
+const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+const P = () => CFG.player.name;
+
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast'; t.innerHTML = msg;
+  $('#toasts').appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+function log(msg) {
+  S.log.unshift(`<span class="t">N${S.day} ${fmtTime(S.time)}</span>${msg}`);
+  S.log = S.log.slice(0, 60);
+}
+
+/* Tiền: không bao giờ âm */
+function earn(n) { S.money += n; S.earned += n; }
+function spend(n) { n = Math.min(n, S.money); S.money -= n; S.spent += n; return n; }
+
+/* Thay đổi chỉ số, trả về chuỗi "chip" mô tả thay đổi */
+function mod(eff) {
+  const out = [];
+  for (const k in eff) {
+    let v = eff[k];
+    if (!v) continue;
+    if (k === 'money') {
+      if (v > 0) earn(v); else v = -spend(-v);
+      out.push(`<span class="chip ${v > 0 ? 'p' : 'n'}">${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}</span>`);
+    } else {
+      const before = S[k];
+      S[k] = clamp(S[k] + v);
+      const real = Math.round(S[k] - before);
+      if (!real) continue;
+      const good = k === 'hunger' ? real < 0 : real > 0;
+      out.push(`<span class="chip ${good ? 'p' : 'n'}">${STAT_NAMES[k]} ${real > 0 ? '+' : ''}${real}</span>`);
+    }
+  }
+  if (eff.money > 0) SFX.coin(); else if (eff.money < 0) SFX.spend();
+  return out.join(' ');
+}
+
+/* =========================================================
+   3b. ÂM THANH – tạo bằng Web Audio, không cần file ngoài
+   ========================================================= */
+const SFX = (() => {
+  let ctx = null, master = null, musicBus = null, musicTimer = null, noiseBuf = null, bar = 0, muted = false;
+  try { muted = localStorage.getItem('nobody_muted') === '1'; } catch (e) {}
+  function init() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain(); master.gain.value = muted ? 0 : 0.7; master.connect(ctx.destination);
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
+      musicBus = ctx.createGain(); musicBus.gain.value = 0.6; musicBus.connect(lp); lp.connect(master);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+  }
+  function tone(f, d, type = 'sine', v = 0.15, t = 0, bus = null) {
+    if (!ctx || muted) return;
+    const o = ctx.createOscillator(), g = ctx.createGain(), s = ctx.currentTime + t;
+    o.type = type; o.frequency.setValueAtTime(f, s);
+    g.gain.setValueAtTime(0.0001, s);
+    g.gain.exponentialRampToValueAtTime(v, s + Math.min(0.02, d / 4));
+    g.gain.exponentialRampToValueAtTime(0.0001, s + d);
+    o.connect(g); g.connect(bus || master); o.start(s); o.stop(s + d + 0.05);
+  }
+  function noise(d, v = 0.1, freq = 2000, t = 0, type = 'bandpass') {
+    if (!ctx || muted) return;
+    if (!noiseBuf) {
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const a = noiseBuf.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1;
+    }
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), s = ctx.currentTime + t;
+    src.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(v, s); g.gain.exponentialRampToValueAtTime(0.0001, s + d);
+    src.connect(f); f.connect(g); g.connect(master); src.start(s); src.stop(s + d + 0.05);
+  }
+  const N = m => 440 * Math.pow(2, (m - 69) / 12);
+  const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];   // Am – F – C – G, kiểu lo-fi buồn
+  const MEL = [69, 72, 74, 76, 79, 81];
+  function playBar() {                                                       // nhạc nền nhẹ
+    if (!ctx || muted) return;
+    const c = CHORDS[bar++ % 4];
+    c.forEach(n => tone(N(n), 2.6, 'triangle', 0.03, 0, musicBus));
+    tone(N(c[0] - 12), 1.1, 'sine', 0.08, 0, musicBus);
+    tone(N(c[0] - 12), 1.0, 'sine', 0.06, 1.2, musicBus);
+    for (let i = 0; i < 4; i++) {
+      if (Math.random() < 0.45) tone(N(MEL[rand(0, MEL.length - 1)]), 0.5, 'sine', 0.04, i * 0.6, musicBus);
+      noise(0.03, 0.012, 7000, i * 0.6 + 0.3, 'highpass');
+    }
+  }
+  return {
+    init,
+    startMusic() { init(); if (!musicTimer && ctx) { playBar(); musicTimer = setInterval(playBar, 2400); } },
+    isMuted: () => muted,
+    toggle() {
+      init(); muted = !muted;
+      if (master) master.gain.setValueAtTime(muted ? 0 : 0.7, ctx.currentTime);
+      try { localStorage.setItem('nobody_muted', muted ? '1' : '0'); } catch (e) {}
+      return muted;
+    },
+    click()  { tone(700, 0.04, 'square', 0.035); },
+    coin()   { tone(988, 0.08, 'square', 0.07); tone(1319, 0.22, 'square', 0.07, 0.07); },
+    spend()  { tone(523, 0.07, 'triangle', 0.1); tone(392, 0.14, 'triangle', 0.1, 0.06); },
+    eat()    { for (let i = 0; i < 3; i++) noise(0.07, 0.25, 1200, i * 0.13); },
+    step()   { noise(0.035, 0.07, 700, 0, 'lowpass'); },
+    pop()    { tone(440, 0.1, 'sine', 0.1); tone(660, 0.12, 'sine', 0.08, 0.06); },
+    error()  { tone(200, 0.12, 'square', 0.05); tone(160, 0.18, 'square', 0.05, 0.1); },
+    good()   { [523, 659, 784].forEach((f, i) => tone(f, 0.2, 'triangle', 0.12, i * 0.08)); },
+    bad()    { [392, 330, 262].forEach((f, i) => tone(f, 0.28, 'triangle', 0.12, i * 0.12)); },
+    win()    { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.4, 'triangle', 0.13, i * 0.13)); },
+    alarm()  { for (let i = 0; i < 4; i++) { tone(880, 0.14, 'sawtooth', 0.05, i * 0.3); tone(660, 0.14, 'sawtooth', 0.05, i * 0.3 + 0.15); } },
+    sleep()  { [784, 659, 523, 392].forEach((f, i) => tone(f, 0.55, 'sine', 0.1, i * 0.25)); },
+    chime()  { tone(1047, 0.6, 'sine', 0.1); tone(1568, 0.8, 'sine', 0.06, 0.15); }
+  };
+})();
+
+/* =========================================================
+   4. HỆ THỐNG THỜI GIAN
+   ========================================================= */
+function passTime(mins) {
+  const h = mins / 60;
+  const before = S.time;
+  S.time = Math.min(S.time + mins, CFG.dayEnd);
+  S.hunger = clamp(S.hunger + h * CFG.hungerPerHour);
+  // Đói nhiều -> mất máu và tâm trạng
+  if (S.hunger >= 80) { S.health = clamp(S.health - h * 4); S.mood = clamp(S.mood - h * 3); }
+  else if (S.hunger >= 60) { S.health = clamp(S.health - h * 2); S.mood = clamp(S.mood - h * 2); }
+  // Kiệt sức -> tâm trạng & sức khỏe giảm
+  if (S.energy < 15) { S.mood = clamp(S.mood - h * 2); S.health = clamp(S.health - h); }
+  if (before < CFG.warnTime && S.time >= CFG.warnTime) {
+    toast('🌙 Đã 22:00! Nên về phòng trọ ngủ.'); SFX.chime();
+    log('🌙 Trời đã khuya. Nên về phòng ngủ.');
+  }
+}
+
+/* Kiểm tra điều kiện trước khi làm một hành động. Trả về lỗi hoặc null */
+function check(req = {}) {
+  const { mins = 0, energy = 0, minEnergy = 0, cost = 0, minHealth = 0 } = req;
+  if (S.over) return 'Trò chơi đã kết thúc.';
+  if (S.time + mins > CFG.dayEnd) return `Không đủ thời gian (sẽ quá 24:00). Hãy về phòng ngủ.`;
+  const needE = Math.max(energy, minEnergy);
+  if (S.energy < needE) return `Không đủ năng lượng (cần ≥ ${needE}).`;
+  if (minHealth && S.health < minHealth) return `Sức khỏe quá yếu (cần ≥ ${minHealth}).`;
+  if (S.money < cost) return `Không đủ tiền (cần ${fmt(cost)}).`;
+  return null;
+}
+
+/* Gọi sau mỗi hành động */
+function after() {
+  render();
+  if (!S.over && S.health <= 0) { endGame('dead'); return true; }
+  return false;
+}
+
+/* =========================================================
+   5. MODAL
+   ========================================================= */
+let modalOnClose = null;
+function openModal(title, html, buttons = [], opts = {}) {
+  $('#m-title').innerHTML = title;
+  $('#m-body').innerHTML = html;
+  const foot = $('#m-foot'); foot.innerHTML = '';
+  buttons.forEach(b => foot.appendChild(makeBtn(b)));
+  $('#m-close').classList.toggle('hidden', !!opts.noClose);
+  modalOnClose = opts.onClose || null;
+  $('#modal').classList.remove('hidden');
+  $('#modal .box').scrollTop = 0;
+}
+function closeModal() {
+  $('#modal').classList.add('hidden');
+  const cb = modalOnClose; modalOnClose = null;
+  if (cb) cb();
+}
+function makeBtn(b) {
+  const el = document.createElement('button');
+  el.className = 'act ' + (b.cls || '');
+  el.disabled = !!b.disabled;
+  el.innerHTML = `<div><div class="l">${b.label}</div>${b.sub ? `<div class="s">${b.sub}</div>` : ''}${b.why ? `<div class="why">⛔ ${b.why}</div>` : ''}</div><div class="r">${b.icon || '›'}</div>`;
+  el.onclick = () => { if (!el.disabled) { SFX.click(); b.onClick(); } };
+  return el;
+}
+$('#m-close').onclick = closeModal;
+
+/* Mô tả chi phí cho 1 hành động */
+function reqText(r) {
+  const p = [];
+  if (r.mins) p.push('⏱ ' + dur(r.mins));
+  if (r.cost) p.push('💵 ' + fmt(r.cost));
+  if (r.energy) p.push('⚡ −' + r.energy);
+  return p.join(' · ');
+}
+
+/* Tạo nút hành động có kiểm tra điều kiện */
+function actionBtn(a) {
+  const err = check(a.req) || (a.extra ? a.extra() : null);
+  return { label: a.label, sub: [reqText(a.req || {}), a.sub].filter(Boolean).join(' · '), why: err, disabled: !!err, onClick: a.run, icon: a.icon, cls: a.cls };
+}
+
+/* =========================================================
+   6. ĐỊA ĐIỂM
+   ========================================================= */
+const LOCS = {
+  room: {
+    title: '🛏️ Phòng trọ',
+    desc: 'Căn phòng 10m² ẩm thấp, mái tôn nóng hầm hập. Nhưng ít ra đây là chỗ để ngả lưng.',
+    actions() {
+      const rent = CFG.rent + S.rentDebt;
+      const last = S.day >= CFG.maxDay;
+      const list = [
+        { label: 'Nghỉ ngơi', icon: '😌', req: { mins: 120 }, sub: 'Năng lượng +25, Tâm trạng +5', run: () => {
+            passTime(120); const fx = mod({ energy: 25, mood: 5 });
+            log('Nghỉ ngơi 2 giờ ở phòng trọ.'); if (!after()) openLoc('room', `Bạn chợp mắt một lúc. ${fx}`);
+        } },
+        { label: last ? 'Ngủ – kết thúc ngày cuối' : 'Ngủ – sang ngày mới', icon: '🌙', cls: 'primary', req: { cost: rent },
+          sub: `Trả tiền trọ ${fmt(rent)}${S.rentDebt ? ' (gồm nợ phí)' : ''} · hồi phục mạnh`, run: () => confirmSleep(true) }
+      ];
+      if (S.money < rent) list.push({ label: 'Không đủ tiền trọ… ra ghế đá công viên ngủ', icon: '🪑', cls: 'danger', req: {},
+        sub: 'Miễn phí · ngủ không ngon, dễ ốm', run: () => confirmSleep(false) });
+      return list;
+    }
+  },
+
+  job: {
+    title: '📋 Trung tâm việc làm',
+    desc: 'Bảng tin dán chi chít giấy tuyển dụng. Mỗi loại việc chỉ nhận được 1 lần mỗi ngày.',
+    actions() {
+      const list = JOBS.map(j => {
+        const pay = jobPay(j);
+        return { label: `${j.icon} ${j.name} – ${fmt(pay)}`, icon: '›',
+          req: { mins: j.hours * 60, energy: j.energy, minEnergy: j.minEnergy, minHealth: j.minHealth },
+          sub: `Cần NL ≥ ${j.minEnergy}${j.health ? ` · Sức khỏe −${j.health}` : ''}`,
+          extra: () => S.jobsToday.includes(j.id) ? 'Hôm nay bạn đã làm việc này rồi.' : null,
+          run: () => confirmJob(j) };
+      });
+      if (S.day === CFG.maxDay && !S.interviewDone) {
+        list.unshift({ label: '⭐ Phỏng vấn: Nhân viên giao hàng chính thức', cls: 'primary', icon: '🤝',
+          req: { mins: 120, energy: 10 }, sub: `Hạn chót bắt đầu 17:00 · Cơ hội đậu ~${interviewChance()}%`,
+          extra: () => S.time > CFG.interviewDeadline ? 'Đã quá 17:00, buổi phỏng vấn đã kết thúc.' : null,
+          run: doInterview });
+      }
+      list.push({ label: '💬 Nói chuyện với Ông Bờm', icon: '🤵', req: { mins: 30 }, run: () => talk('bom') });
+      return list;
+    }
+  },
+
+  food: {
+    title: '🍜 Quán cơm bình dân',
+    desc: 'Quán nhỏ đầu hẻm, khói bếp nghi ngút. Chị WangHan đứng quầy, lúc nào cũng tươi cười.',
+    actions() {
+      const list = FOODS.map(f => {
+        const price = foodPrice(f);
+        return { label: `${f.icon} ${f.name} – ${fmt(price)}${price < f.price ? ' <span class="chip p">giảm giá</span>' : ''}`, icon: '🍽️',
+          req: { mins: 30, cost: price }, sub: `Đói −${f.hunger}${f.mood ? ` · Tâm trạng +${f.mood}` : ''}`,
+          extra: () => S.hunger <= 0 ? 'Bạn đang no căng bụng.' : null,
+          run: () => eat(f) };
+      });
+      list.push({ label: '💬 Nói chuyện với WangHan', icon: '👩‍🍳', req: { mins: 30 }, run: () => talk('wang') });
+      return list;
+    }
+  },
+
+  street: {
+    title: '🚦 Phố chợ',
+    desc: 'Xe cộ ồn ào, hàng rong khắp vỉa hè. Ở đây cái gì cũng có thể xảy ra.',
+    actions() {
+      return [
+        { label: 'Đi dạo khám phá thành phố', icon: '🎲', cls: 'primary', req: { mins: 60, energy: 10 }, sub: 'Có thể gặp sự kiện ngẫu nhiên', run: explore },
+        { label: 'Ngồi ghế đá nghỉ chân', icon: '🪑', req: { mins: 60 }, sub: 'Năng lượng +8 · miễn phí', run: () => {
+            passTime(60); const fx = mod({ energy: 8, mood: 2 }); log('Ngồi ghế đá ngắm phố.');
+            if (!after()) openLoc('street', `Bạn ngồi nhìn dòng người qua lại. ${fx}`);
+        } },
+        { label: '💬 Nói chuyện với Doãn Bình Nhi', icon: '👩', req: { mins: 30 }, run: () => talk('nhi') },
+        { label: '💬 Nói chuyện với Ông Bờm', icon: '🤵', req: { mins: 30 }, run: () => talk('bom') }
+      ];
+    }
+  },
+
+  net: {
+    title: '💻 Quán net',
+    desc: 'Tiếng gõ phím lách cách, mùi mì tôm và thuốc lá. Máy cũ nhưng mạng khá nhanh.',
+    actions() {
+      return [
+        { label: S.flags.cv ? 'Xem tin tuyển dụng mới' : 'Tìm việc online & đăng CV', icon: '🔎', cls: 'primary', req: { mins: 60, cost: 10000 },
+          sub: S.flags.cv ? 'Tâm trạng +3' : 'Tăng cơ hội phỏng vấn · Tâm trạng +3', run: searchJobs },
+        { label: 'Chơi game', icon: '🎮', req: { mins: 60, cost: 20000, energy: 5 }, sub: 'Tâm trạng +15', run: () => {
+            passTime(60); const fx = mod({ money: -20000, energy: -5, mood: 15 }); log('Chơi game 1 giờ ở quán net.');
+            if (!after()) openLoc('net', `Vài trận game giúp đầu óc nhẹ nhõm hẳn. ${fx}`);
+        } },
+        { label: 'Lướt mạng xã hội', icon: '📱', req: { mins: 30, cost: 5000 }, sub: 'Tâm trạng +5', run: () => {
+            passTime(30); const fx = mod({ money: -5000, mood: 5 }); log('Lướt mạng 30 phút.');
+            if (!after()) openLoc('net', `Bạn xem vài video hài, cười được một chút. ${fx}`);
+        } }
+      ];
+    }
+  }
+};
+
+function openLoc(id, msg = '', isErr = false) {
+  if (isErr) SFX.error();
+  const L = LOCS[id];
+  const html = `${msg ? `<div class="msg ${isErr ? 'err' : ''}">${msg}</div>` : ''}<p class="desc">${L.desc}</p>
+    <div class="section-t">Bây giờ: ${fmtTime(S.time)} · Tiền: ${fmt(S.money)} · NL: ${Math.round(S.energy)}</div>`;
+  openModal(L.title, html, L.actions().map(actionBtn));
+}
+
+/* ---------- Việc làm ---------- */
+function jobPay(j) { return j.pay + (j.id === 'construction' && S.flags.bomTip ? 50000 : 0); }
+
+function confirmJob(j) {
+  const pay = jobPay(j);
+  const html = `<p class="desc">${j.desc}</p>
+    <table class="info">
+      <tr><td>💵 Tiền lương</td><td>${fmt(pay)}${pay > j.pay ? ' (Ông Bờm giới thiệu)' : ''}</td></tr>
+      <tr><td>⏱ Thời gian làm</td><td>${j.hours} giờ (${fmtTime(S.time)} → ${fmtTime(S.time + j.hours * 60)})</td></tr>
+      <tr><td>⚡ Năng lượng tiêu hao</td><td>−${j.energy} (hiện có ${Math.round(S.energy)})</td></tr>
+      ${j.health ? `<tr><td>❤️ Sức khỏe</td><td>−${j.health}</td></tr>` : ''}
+      <tr><td>🙂 Tâm trạng</td><td>${j.mood}</td></tr>
+    </table>
+    ${S.energy - j.energy < 20 ? '<div class="msg err">⚠️ Sau ca làm này bạn sẽ gần kiệt sức – có nguy cơ đổ bệnh.</div>' : ''}`;
+  openModal(`${j.icon} ${j.name}`, html, [
+    { label: 'Nhận việc', cls: 'primary', icon: '✔', onClick: () => doJob(j) },
+    { label: 'Quay lại', icon: '↩', onClick: () => openLoc('job') }
+  ]);
+}
+
+function doJob(j) {
+  const err = check({ mins: j.hours * 60, energy: j.energy, minEnergy: j.minEnergy, minHealth: j.minHealth });
+  if (err) return openLoc('job', err, true);
+  const pay = jobPay(j);
+  passTime(j.hours * 60);
+  const fx = mod({ money: pay, energy: -j.energy, health: -j.health, mood: j.mood });
+  S.jobsDone++; S.jobsToday.push(j.id);
+  log(`<span class="plus">Hoàn thành "${j.name}" +${fmt(pay)}</span>`);
+  if (after()) return;
+  const msg = `Bạn đã hoàn thành ca "${j.name}" sau ${j.hours} giờ vất vả. ${fx}`;
+  // Làm quá sức -> có thể đổ bệnh
+  if (S.energy < 25 && !S.dayFlags.ev_sick && Math.random() < 0.6) return runEvent(EVENTS.sick(), msg);
+  openLoc('job', msg);
+}
+
+function interviewChance() {
+  let c = 25 + S.mood * 0.3 + Math.min(S.jobsDone, 4) * 5;
+  if (S.flags.cv) c += 15;
+  if (S.flags.bomRef) c += 15;
+  if (S.flags.nhiAdvice) c += 5;
+  if (S.hunger >= 60) c -= 15;
+  if (S.health < 40) c -= 10;
+  return Math.round(clamp(c, 5, 95));
+}
+
+function doInterview() {
+  const err = check({ mins: 120, energy: 10 });
+  if (err) return openLoc('job', err, true);
+  const chance = interviewChance();
+  passTime(120); mod({ energy: -10 });
+  S.interviewDone = true;
+  const win = Math.random() * 100 < chance;
+  let html;
+  if (win) {
+    S.stableJob = true; S.occupation = 'Shipper chính thức'; SFX.win();
+    const fx = mod({ mood: 25 });
+    log('<span class="plus">⭐ Đậu phỏng vấn! Có việc làm ổn định.</span>');
+    html = `<p class="story">Người quản lý xem hồ sơ, hỏi vài câu rồi gật đầu:
+"Cậu chịu khó đấy. Tuần sau đi làm chính thức, lương tháng 8 triệu, có bảo hiểm."
+
+${P()} siết chặt tay, cố không để nước mắt rơi.</p><div class="msg">ĐẬU PHỎNG VẤN (tỉ lệ ${chance}%) ${fx}</div>`;
+  } else {
+    const fx = mod({ mood: -15 }); SFX.bad();
+    log('<span class="minus">Trượt phỏng vấn.</span>');
+    html = `<p class="story">"Cảm ơn cậu, chúng tôi sẽ liên lạc lại sau."
+Ai cũng biết câu đó nghĩa là gì.</p><div class="msg err">TRƯỢT PHỎNG VẤN (tỉ lệ ${chance}%) ${fx}</div>`;
+  }
+  if (after()) return;
+  openModal('🤝 Kết quả phỏng vấn', html, [{ label: 'Tiếp tục', icon: '›', onClick: () => openLoc('job') }]);
+}
+
+/* ---------- Ăn uống ---------- */
+function foodPrice(f) { return S.flags.wangFriend ? Math.round(f.price * 0.9 / 1000) * 1000 : f.price; }
+
+function eat(f) {
+  const price = foodPrice(f);
+  const err = check({ mins: 30, cost: price });
+  if (err) return openLoc('food', err, true);
+  passTime(30);
+  const fx = mod({ money: -price, hunger: -f.hunger, mood: f.mood });
+  SFX.eat();
+  log(`Ăn ${f.name} <span class="minus">−${fmt(price)}</span>`);
+  if (!after()) openLoc('food', `Bạn ăn ${f.name}. ${fx}`);
+}
+
+/* ---------- Quán net ---------- */
+function searchJobs() {
+  const err = check({ mins: 60, cost: 10000 });
+  if (err) return openLoc('net', err, true);
+  passTime(60);
+  const fx = mod({ money: -10000, mood: 3 });
+  let msg;
+  if (!S.flags.cv) {
+    S.flags.cv = true;
+    msg = `Bạn tạo một bản CV đơn giản và gửi tới vài công ty. Một tin tuyển dụng của công ty giao hàng có vẻ hứa hẹn… (CV sẽ giúp ích khi phỏng vấn)`;
+    log('Đã đăng CV online.');
+  } else {
+    msg = S.day === CFG.maxDay && !S.interviewDone
+      ? 'Tin tuyển dụng shipper chính thức vẫn còn: phỏng vấn tại Trung tâm việc làm trước 17:00 hôm nay!'
+      : 'Toàn tin tuyển dụng yêu cầu bằng cấp. Bạn đọc thêm vài mẹo xin việc.';
+  }
+  if (!after()) openLoc('net', `${msg} ${fx}`);
+}
+
+/* ---------- Ngủ & sang ngày mới ---------- */
+function confirmSleep(inRoom) {
+  const early = S.time < 20 * 60;
+  const last = S.day >= CFG.maxDay;
+  const html = `<p>${inRoom ? `Trả <b>${fmt(CFG.rent + S.rentDebt)}</b> tiền trọ và đi ngủ?` : 'Ngủ ngoài ghế đá công viên? Sức khỏe và tâm trạng sẽ bị ảnh hưởng.'}</p>
+    ${early ? '<div class="msg err">Bây giờ mới ' + fmtTime(S.time) + '. Ngủ sớm sẽ bỏ lỡ phần còn lại của ngày.</div>' : ''}
+    ${last ? '<div class="msg">Đây là đêm cuối – ngủ sẽ kết thúc bản demo và hiện báo cáo cuối cùng.</div>' : ''}`;
+  openModal('🌙 Đi ngủ', html, [
+    { label: 'Đi ngủ', cls: 'primary', icon: '💤', onClick: () => sleep(inRoom) },
+    { label: 'Chưa, làm thêm chút nữa', icon: '↩', onClick: () => openLoc('room') }
+  ]);
+}
+
+function sleep(inRoom) {
+  if (S.over) return;
+  const rent = CFG.rent + S.rentDebt;
+  let fx;
+  if (inRoom && S.money >= rent) {
+    spend(rent); S.rentDebt = 0; S.homeless = false;
+    fx = mod({ energy: 70, health: S.hunger < 70 ? 10 : 0, mood: 5, hunger: 15 });
+    log(`💤 Ngủ ở phòng trọ <span class="minus">−${fmt(rent)}</span>`);
+  } else {
+    S.homeless = true;
+    fx = mod({ energy: 35, health: -10, mood: -15, hunger: 15 });
+    log('<span class="minus">💤 Ngủ ngoài ghế đá công viên.</span>');
+  }
+  if (S.hunger >= 85) S.health = clamp(S.health - 8);
+  SFX.sleep();
+  closeModal();
+  if (after()) return;
+  if (S.day >= CFG.maxDay) return endGame();
+  S.day++; S.time = CFG.wakeTime; S.jobsToday = []; S.dayFlags = {};
+  placeAt('room');
+  render();
+  runEvent(DAY_STORY[S.day](), `Đêm qua: ${fx}`);
+}
+
+/* =========================================================
+   7. NPC & HỘI THOẠI
+   ========================================================= */
+const NPCS = {
+  bom: {
+    name: 'Ông Bờm', face: '🤵', role: 'Giám đốc trẻ của công ty xây dựng đầu phố, 29 tuổi, lịch lãm nhưng rất thực tế',
+    greet: () => S.dayFlags.bomTalk ? '"Lại gặp anh rồi. Có việc gì cần tôi không?"' : '"Chào anh! Tôi là Bờm, giám đốc công ty xây dựng đầu phố. Mọi người quen gọi là ông Bờm cho oai."',
+    options: () => [
+      { id: 'job', label: 'Hỏi về việc làm', run: () => {
+          if (S.day === CFG.maxDay) {
+            S.flags.bomRef = true;
+            return '"Đối tác giao hàng của tôi đang tuyển shipper chính thức, phỏng vấn ở Trung tâm việc làm trước 5 giờ chiều. Anh cứ nhắc tên Bờm, tôi gửi thư giới thiệu cho." <span class="chip p">Có người giới thiệu: +15% phỏng vấn</span>';
+          }
+          S.flags.bomTip = true;
+          return '"Công trường của tôi đang thiếu phụ hồ. Cứ nói là người quen của giám đốc Bờm, đội trưởng sẽ trả thêm 50 nghìn. Việc nặng đấy, ăn no ngủ đủ rồi hãy làm." <span class="chip p">Phụ hồ +50.000₫</span>';
+      } },
+      { id: 'life', label: 'Hỏi kinh nghiệm sống ở thành phố', run: () => {
+          const fx = mod({ mood: 5 });
+          return `"Ở đây ai cũng vội. Đừng tin ai mời việc ngoài đường mà trả cao bất thường. Và coi chừng mấy tên trộm mặc đồ đen – thấy hắn lao tới là phải phản ứng ngay." ${fx}`;
+      } },
+      { id: 'coffee', label: 'Mời giám đốc ly cà phê (10.000₫)', cost: 10000, run: () => {
+          const fx = mod({ money: -10000, mood: 8 });
+          S.flags.bomFriend = true;
+          return `Ông Bờm chỉnh lại cà vạt, bật cười: "Lần đầu có người mời ngược lại tôi đấy. Anh được lắm, có gì khó cứ tìm tôi." ${fx}`;
+      } }
+    ]
+  },
+  wang: {
+    name: 'WangHan', face: '👩', role: 'Hot girl đứng quầy quán cơm, sành điệu, thân thiện và hay giúp đỡ',
+    greet: () => S.flags.wangFriend ? '"A, em lại tới! Hôm nay ăn gì nè?"' : '"Chào anh! Anh mới chuyển tới khu này hả? Em là WangHan, ăn gì cứ gọi em nhé. Nhớ check-in quán em đó!"',
+    options: () => [
+      { id: 'ask', label: 'Hỏi thăm WangHan', run: () => {
+          const fx = mod({ mood: 6 });
+          return `"Em ở đây 3 năm rồi. Lúc mới lên cũng khóc suốt, giờ quen rồi. Anh cố lên nha!" ${fx}`;
+      } },
+      { id: 'cheap', label: 'Hỏi món nào rẻ mà no', run: () => {
+          S.flags.wangFriend = true;
+          return '"Cơm phần là no nhất đó anh. Thôi, người quen thì em bớt 10% cho." <span class="chip p">Giảm 10% món ăn</span>';
+      } },
+      { id: 'help', label: 'Phụ WangHan dọn hàng (1 giờ)', req: { mins: 60, energy: 10 }, run: () => {
+          passTime(60);
+          const fx = mod({ energy: -10, hunger: -25, mood: 8 });
+          S.flags.wangFriend = true;
+          return `Bạn rửa chén, lau bàn. WangHan dúi cho một phần cơm: "Cảm ơn anh nhiều nha!" ${fx}`;
+      } }
+    ]
+  },
+  nhi: {
+    name: 'Doãn Bình Nhi', face: '👩', role: 'Hot girl cùng xóm trọ, mê phim cổ trang, nói chuyện như bà cụ non',
+    greet: () => S.dayFlags.nhiTalk ? '"Anh lại tới tìm em hả? Ngồi đi anh."' : '"Anh là người mới chuyển tới xóm trọ hả? Em là Bình Nhi. Ngồi xuống đây nói chuyện chút đi anh."',
+    options: () => [
+      { id: 'advice', label: 'Xin Bình Nhi lời khuyên', run: () => {
+          S.flags.nhiAdvice = true;
+          const tips = [
+            '"Bà ngoại em hay nói: sức khỏe là vốn. Mất tiền còn kiếm lại, mất sức là hết."',
+            '"Đừng để bụng đói mà đi làm anh ạ. Đói thì đầu óc mụ mị, làm gì cũng hỏng."',
+            '"Đi phỏng vấn thì giữ tinh thần cho tốt, người ta nhìn thần thái trước đó anh."',
+            '"Tiết kiệm thì tiết kiệm, nhưng đừng tiếc tiền ăn với chỗ ngủ."'
+          ];
+          const fx = mod({ mood: 8 });
+          return `${tips[rand(0, tips.length - 1)]} ${fx}`;
+      } },
+      { id: 'area', label: 'Hỏi chuyện khu phố', run: () => S.day === CFG.maxDay
+          ? '"Em nghe anh Bờm giám đốc nói bên giao hàng đang tuyển người làm lâu dài đó. Anh nhớ lên mạng đăng CV trước nha, người ta hay xem lắm."'
+          : '"Ra quán net đăng hồ sơ xin việc đi anh, giờ người ta tuyển trên mạng hết. À, khu này hay có trộm mặc đồ đen, anh giữ ví cho kỹ nha."' },
+      { id: 'tea', label: 'Đi uống trà sữa với Bình Nhi', req: { mins: 30, cost: 15000 }, run: () => {
+          passTime(30);
+          const fx = mod({ money: -15000, mood: 10, energy: 5 });
+          return `Hai người ngồi uống trà sữa, nghe Bình Nhi kể về bộ phim cổ trang cô ấy đang mê. Lòng ${P()} nhẹ hẳn. ${fx}`;
+      } }
+    ]
+  }
+};
+
+function talk(id) {
+  const err = check({ mins: 30 });
+  if (err) { SFX.error(); return toast('⛔ ' + err); }
+  passTime(30);
+  log(`Nói chuyện với ${NPCS[id].name}.`);
+  if (after()) return;
+  SFX.pop();
+  showTalk(id, `<div class="say">${NPCS[id].greet()}</div>`);
+  S.dayFlags[id + 'Talk'] = true;
+}
+
+function showTalk(id, convo) {
+  const n = NPCS[id];
+  const head = `<div class="npc-head"><span class="face">${faceHTML(id, n.face)}</span><div><b>${n.name}</b><div class="s" style="color:var(--muted);font-size:13px">${n.role}</div></div></div>`;
+  const btns = n.options().map(o => {
+    const used = S.dayFlags[`${id}_${o.id}`];
+    const r = Object.assign({}, o.req || {}, o.cost ? { cost: o.cost } : {});
+    const err = used ? 'Đã hỏi chuyện này hôm nay.' : check(r);
+    return { label: o.label, sub: reqText(r), why: err, disabled: !!err, icon: '💬', onClick: () => {
+      S.dayFlags[`${id}_${o.id}`] = true;
+      const reply = o.run();
+      log(`${n.name}: ${o.label.toLowerCase()}.`);
+      if (after()) return;
+      showTalk(id, `<div class="say me">${o.label}</div><div class="say">${reply}</div>`);
+    } };
+  });
+  btns.push({ label: 'Tạm biệt', icon: '👋', onClick: closeModal });
+  openModal('💬 ' + n.name, head + convo, btns);
+}
+
+/* =========================================================
+   8. SỰ KIỆN NGẪU NHIÊN
+   ========================================================= */
+const EVENTS = {
+  found: () => ({
+    id: 'found', title: '💵 Nhặt được tiền',
+    text: 'Dưới chân cột điện có tờ 50.000₫ bị gió thổi tới. Xung quanh không ai để ý.',
+    choices: [
+      { label: 'Nhặt lấy bỏ túi', run: () => `Hôm nay may mắn thật! ${mod({ money: 50000, mood: 4 })}` },
+      { label: 'Mang đến đồn công an gần đó (30 phút)', req: { mins: 30 }, run: () => {
+          passTime(30);
+          return `Anh công an khen bạn thật thà. Bạn thấy lòng thanh thản. ${mod({ mood: 12 })}`;
+      } }
+    ]
+  }),
+  stranger: () => ({
+    id: 'stranger', title: '🧔 Người lạ mời việc',
+    text: 'Một người đàn ông xăm trổ chặn bạn lại: "Bốc hàng lên xe tải 2 tiếng, trả 150 nghìn, làm không?"',
+    choices: [
+      { label: 'Nhận làm (2 giờ, −20 năng lượng)', req: { mins: 120, energy: 20 }, run: () => {
+          passTime(120);
+          if (Math.random() < 0.7) return `Ông ta trả đủ tiền, còn vỗ vai cảm ơn. ${mod({ money: 150000, energy: -20, mood: 3 })}`;
+          return `Làm xong, ông ta lên xe… rồ ga chạy mất. Bạn bị quỵt tiền! ${mod({ energy: -20, mood: -15 })}`;
+      } },
+      { label: 'Từ chối – trông không đáng tin', run: () => 'Bạn lắc đầu bỏ đi. Cẩn thận vẫn hơn.' }
+    ]
+  }),
+  sick: () => {
+    const fx = mod({ health: -15, mood: -5 });
+    return {
+      id: 'sick', title: '🤒 Đổ bệnh vì làm quá sức',
+      text: `Sau nhiều giờ làm việc quá sức, ${P()} thấy choáng váng, người nóng ran, sốt nhẹ. ${fx}`,
+      choices: [
+        { label: 'Mua thuốc ở tiệm gần đó (30.000₫)', req: { cost: 30000, mins: 30 }, run: () => {
+            passTime(30);
+            return `Uống thuốc xong, người đỡ hơn nhiều. ${mod({ money: -30000, health: 12 })}`;
+        } },
+        { label: 'Cắn răng chịu đựng, không tốn tiền', run: () => `Bạn nằm co ro một lúc, cơn sốt dai dẳng. ${mod({ health: -8, energy: -10, mood: -6 })}` }
+      ]
+    };
+  },
+  meal: () => ({
+    id: 'meal', title: '🍱 Một bữa cơm miễn phí',
+    text: 'Đi ngang quán cơm, WangHan vẫy tay gọi: "Anh ơi, còn dư một phần cơm, anh ăn giúp em nha, bỏ thì phí!"',
+    choices: [
+      { label: 'Cảm ơn WangHan!', run: () => { S.flags.wangFriend = true; return `Phần cơm nóng hổi, ấm cả lòng. ${mod({ hunger: -35, mood: 10 })}`; } },
+      { label: 'Ngại quá, từ chối khéo', run: () => `WangHan cười: "Lần sau đừng ngại nha!" ${mod({ mood: 2 })}` }
+    ]
+  }),
+  lose: () => {
+    const amount = Math.min(S.money, Math.max(30000, Math.round(S.money * 0.12 / 1000) * 1000), 120000);
+    const fx = mod({ money: -amount });
+    return {
+      id: 'lose', title: '👛 Bị móc túi',
+      text: `Chen chúc trong chợ, lúc thò tay vào túi thì ví đã bị rạch. Mất ${fmt(amount)}! ${fx}`,
+      choices: [
+        { label: 'Đuổi theo tên móc túi (−10 năng lượng)', req: { energy: 10 }, run: () => {
+            if (Math.random() < 0.35) return `Bạn túm được hắn và lấy lại được một nửa! ${mod({ money: Math.round(amount / 2), energy: -10, mood: 5 })}`;
+            return `Hắn lẩn mất trong đám đông. ${mod({ energy: -10, mood: -10 })}`;
+        } },
+        { label: 'Đành chấp nhận', run: () => `Thêm một bài học đắt giá. ${mod({ mood: -10 })}` }
+      ]
+    };
+  },
+  musician: () => ({
+    id: 'musician', title: '🎸 Nghệ sĩ đường phố',
+    text: 'Một anh thanh niên ôm đàn hát bài quê hương ở góc phố. Bạn bỗng nhớ nhà.',
+    choices: [
+      { label: 'Bỏ vào hộp đàn 10.000₫', req: { cost: 10000 }, run: () => `Anh ấy gật đầu cảm ơn và hát tặng thêm một bài. ${mod({ money: -10000, mood: 12 })}` },
+      { label: 'Đứng nghe một lúc', run: () => `Tiếng hát làm bạn thấy dễ chịu. ${mod({ mood: 6 })}` }
+    ]
+  }),
+  rain: () => ({
+    id: 'rain', title: '🌧️ Mưa lớn bất chợt',
+    text: 'Trời đổ mưa như trút, bạn không có áo mưa.',
+    choices: [
+      { label: 'Trú mưa dưới mái hiên (30 phút)', req: { mins: 30 }, run: () => { passTime(30); return `Mưa tạnh dần. Mất chút thời gian. ${mod({ mood: -2 })}`; } },
+      { label: 'Đội mưa đi tiếp', run: () => `Bạn ướt như chuột lột, hắt xì liên tục. ${mod({ health: -4, mood: -5 })}` }
+    ]
+  }),
+  quiet: () => ({
+    id: 'quiet', title: '🚶 Một vòng phố',
+    text: 'Bạn đi bộ qua vài con phố, ngắm nhà cao tầng và dòng xe cộ. Không có gì đặc biệt xảy ra.',
+    choices: [{ label: 'Quay lại', run: () => `Ít nhất bạn đã quen đường hơn. ${mod({ mood: 2 })}` }]
+  })
+};
+
+function pickEvent() {
+  let pool = [['found', 3], ['stranger', 3], ['meal', 2], ['lose', 2], ['musician', 2], ['rain', 2]];
+  if (S.energy < 35 || S.jobsToday.length >= 2) pool.push(['sick', 3]);
+  pool = pool.filter(([id]) => !S.dayFlags['ev_' + id] && !(id === 'lose' && S.money < 30000));
+  if (!pool.length) return 'quiet';
+  let r = Math.random() * pool.reduce((s, p) => s + p[1], 0);
+  for (const [id, w] of pool) { if ((r -= w) < 0) return id; }
+  return pool[0][0];
+}
+
+function explore() {
+  const err = check({ mins: 60, energy: 10 });
+  if (err) return openLoc('street', err, true);
+  passTime(60);
+  const fx = mod({ energy: -10 });
+  log('Đi dạo khám phá thành phố.');
+  if (after()) return;
+  runEvent(EVENTS[pickEvent()](), `Bạn đi dạo quanh thành phố 1 giờ. ${fx}`);
+}
+
+/* Hiển thị một sự kiện có lựa chọn */
+function runEvent(ev, prefix = '') {
+  S.dayFlags['ev_' + ev.id] = true;
+  render();
+  if (after()) return;
+  SFX.pop();
+  const html = `${prefix ? `<div class="msg">${prefix}</div>` : ''}<p class="story">${ev.text}</p>`;
+  const btns = ev.choices.map(c => {
+    const err = c.req ? check(c.req) : null;
+    return { label: c.label, sub: c.req ? reqText(c.req) : '', why: err, disabled: !!err, icon: '›', onClick: () => {
+      const res = c.run();
+      log(`${ev.title}: ${c.label}`);
+      if (after()) return;
+      openModal(ev.title, `<p class="story">${res}</p>`, [{ label: 'Tiếp tục', icon: '›', onClick: closeModal }], { noClose: true });
+    } };
+  });
+  openModal(ev.title, html, btns, { noClose: true });
+}
+
+/* =========================================================
+   9. CỐT TRUYỆN THEO NGÀY
+   ========================================================= */
+const DAY_STORY = {
+  1: () => ({
+    id: 'day1', title: '📅 Ngày 1 – Đặt chân lên phố',
+    text: `Xe khách thả ${P()} xuống bến lúc trời vừa sáng. Nhờ một người quen giới thiệu, cậu thuê được căn phòng trọ nhỏ – ${fmt(CFG.rent)} mỗi đêm, trả khi ngủ.
+
+Việc đầu tiên: tìm một công việc. Trung tâm việc làm ở ngay đầu phố.
+
+💡 Mẹo: Theo dõi Năng lượng & Đói. Mỗi hoạt động đều tốn thời gian. Về phòng ngủ trước 24:00.`,
+    choices: [{ label: 'Bắt đầu một ngày mới!', run: () => `Hít một hơi thật sâu, ${P()} bước ra đường.` }]
+  }),
+  2: () => ({
+    id: 'day2', title: '📅 Ngày 2 – Áp lực đè nặng',
+    text: `Sáng sớm, bà chủ trọ gõ cửa rầm rầm:
+"Tiền điện nước với tiền cọc phòng, 80 nghìn! Không đóng thì tối nay khỏi vào."
+
+Tiền trong túi vơi dần, mà mọi thứ ở thành phố đều đắt đỏ…`,
+    choices: [
+      { label: 'Trả ngay 80.000₫', req: { cost: 80000 }, run: () => `Bà chủ trọ nhận tiền rồi đi. Túi lại nhẹ thêm. ${mod({ money: -80000, mood: -3 })}` },
+      { label: 'Xin khất đến tối (sẽ thành 100.000₫, cộng vào tiền trọ)', run: () => {
+          S.rentDebt += 100000;
+          return `Bà ta cau có: "Tối nay trả cả lãi, 100 nghìn!" ${mod({ mood: -10 })}`;
+      } }
+    ]
+  }),
+  3: () => ({
+    id: 'day3', title: '📅 Ngày 3 – Cơ hội đổi đời',
+    text: `Trên bảng tin Trung tâm việc làm xuất hiện một tờ giấy mới:
+"TUYỂN SHIPPER CHÍNH THỨC – lương ổn định, có bảo hiểm. Phỏng vấn trực tiếp hôm nay, trước 17:00."
+
+Đây có thể là cơ hội để thay đổi tất cả.
+💡 Tinh thần tốt, đã đăng CV, có kinh nghiệm làm việc và người giới thiệu sẽ tăng cơ hội đậu.`,
+    choices: [{ label: 'Mình phải nắm lấy cơ hội này!', run: () => `${P()} chỉnh lại cổ áo, ánh mắt đầy quyết tâm. ${mod({ mood: 5 })}` }]
+  })
+};
+
+/* =========================================================
+   10. KẾT THÚC
+   ========================================================= */
+function endGame(reason) {
+  S.over = true;
+  stopThief();
+  closeModal();
+  let key;
+  if (reason === 'dead') key = 'dead';
+  else if (S.stableJob && S.money >= CFG.endingA_money && !S.homeless) key = 'A';
+  else if (S.money < CFG.endingC_money || S.homeless) key = 'C';
+  else key = 'B';
+
+  const E = {
+    A: { tag: 'KẾT THÚC A', title: 'KHỞI ĐẦU MỚI', color: 'var(--good)',
+      text: `${P()} đã có một khoản tiết kiệm và một công việc ổn định. Thành phố vẫn khắc nghiệt, nhưng giờ cậu đã có chỗ đứng. Đây chỉ mới là sự khởi đầu.` },
+    B: { tag: 'KẾT THÚC B', title: 'SỐNG SÓT QUA NGÀY', color: 'var(--accent)',
+      text: `${P()} vẫn trụ lại được ở thành phố, nhưng mỗi ngày đều là một cuộc vật lộn với tiền nong. Con đường phía trước còn dài và mờ mịt.` },
+    C: { tag: 'KẾT THÚC C', title: 'CHẠM ĐÁY', color: 'var(--bad)',
+      text: `Tiền cạn, không còn đủ để duy trì những thứ tối thiểu. ${P()} ngồi trên ghế đá công viên, nhìn ánh đèn thành phố và tự hỏi mình đã sai ở đâu.` },
+    dead: { tag: 'KẾT THÚC C', title: 'GỤC NGÃ', color: 'var(--bad)',
+      text: `Cơ thể ${P()} không chịu nổi nữa. Cậu ngã quỵ giữa phố và được đưa vào bệnh viện. Giấc mơ thành phố đành gác lại.` }
+  }[key];
+
+  const living = S.homeless ? 'Vô gia cư – ngủ ghế đá công viên'
+    : S.stableJob ? 'Phòng trọ + công việc ổn định' : 'Phòng trọ thuê theo đêm';
+
+  $('#ending-box').innerHTML = `
+    <div class="tag">${E.tag}</div>
+    <h1 style="color:${E.color}">${E.title}</h1>
+    <p class="story">${E.text}</p>
+    <table class="info">
+      <tr><td>📅 Số ngày sống sót</td><td>${S.day}/${CFG.maxDay}</td></tr>
+      <tr><td>💵 Tổng tiền kiếm được</td><td style="color:#9fd19a">${fmt(S.earned)}</td></tr>
+      <tr><td>💸 Tổng tiền đã chi</td><td style="color:#e39a8f">${fmt(S.spent)}</td></tr>
+      <tr><td>💰 Tiền còn lại</td><td>${fmt(S.money)}</td></tr>
+      <tr><td>🔨 Số việc đã hoàn thành</td><td>${S.jobsDone}</td></tr>
+      <tr><td>❤️ Sức khỏe cuối cùng</td><td>${Math.round(S.health)}/100</td></tr>
+      <tr><td>🙂 Tâm trạng cuối cùng</td><td>${Math.round(S.mood)}/100</td></tr>
+      <tr><td>💼 Công việc</td><td>${S.occupation}</td></tr>
+      <tr><td>🏠 Điều kiện sống</td><td>${living}</td></tr>
+    </table>
+    <button class="btn-big" style="animation-delay:.3s" onclick="resetGame()">CHƠI LẠI</button>`;
+  $('#ending').classList.remove('hidden');
+  (key === 'A' ? SFX.win : SFX.bad)();
+  render();
+}
+
+/* =========================================================
+   11. RENDER GIAO DIỆN
+   ========================================================= */
+function setBar(id, v, inverse) {
+  v = Math.round(v);
+  $('#v-' + id).textContent = v;
+  const b = $('#b-' + id);
+  b.style.width = v + '%';
+  const good = inverse ? 100 - v : v;
+  b.style.background = good > 60 ? 'var(--good)' : good > 30 ? 'var(--accent)' : 'var(--bad)';
+}
+
+function render() {
+  if (!S) return;
+  $('#tb-day').textContent = `${S.day}/${CFG.maxDay}`;
+  $('#tb-time').textContent = fmtTime(S.time);
+  $('#tb-money').textContent = fmt(S.money);
+  setBar('health', S.health); setBar('energy', S.energy); setBar('mood', S.mood); setBar('hunger', S.hunger, true);
+
+  $('#city').dataset.phase = S.time >= 19 * 60 ? 'night' : S.time >= 17 * 60 ? 'dusk' : 'day';
+  $('#night-banner').classList.toggle('hidden', S.time < CFG.warnTime || S.over);
+
+  $('#c-name').innerHTML = `${CFG.player.name} <small>· ${CFG.player.age} tuổi</small>`;
+  $('#c-fullname').textContent = `${CFG.player.fullName} (${CFG.player.name})`;
+  $('#c-age').textContent = CFG.player.age;
+  $('#c-job').textContent = S.occupation;
+  $('#c-home').textContent = S.homeless ? 'Ghế đá công viên' : 'Phòng trọ';
+  const moodFace = S.health < 30 ? '🤒' : S.mood > 70 ? '😄' : S.mood > 45 ? '🙂' : S.mood > 25 ? '😐' : '😞';
+  const pic = faceSrc('timap');
+  $('#avatar').innerHTML = pic ? `<img src="${pic}" alt=""><span class="mood">${moodFace}</span>` : moodFace;
+
+  const tags = [];
+  if (S.health < 40) tags.push(['Ốm yếu', 'bad']);
+  if (S.energy < 25) tags.push(['Kiệt sức', 'bad']); else if (S.energy > 70) tags.push(['Khỏe khoắn', 'good']);
+  if (S.hunger >= 70) tags.push(['Đói lả', 'bad']); else if (S.hunger >= 50) tags.push(['Đói bụng', 'bad']); else if (S.hunger < 20) tags.push(['No bụng', 'good']);
+  if (S.mood < 30) tags.push(['Chán nản', 'bad']); else if (S.mood > 70) tags.push(['Lạc quan', 'good']);
+  if (S.money < CFG.rent) tags.push(['Sắp hết tiền', 'bad']);
+  if (S.rentDebt) tags.push(['Nợ phí trọ ' + fmt(S.rentDebt), 'bad']);
+  if (S.stableJob) tags.push(['Có việc ổn định', 'good']);
+  if (!tags.length) tags.push(['Bình thường', '']);
+  $('#c-status').innerHTML = tags.slice(0, 3).map(([t, c]) => `<span class="stag ${c}">${t}</span>`).join('');
+
+  $('#goal').innerHTML = {
+    1: 'Tìm công việc đầu tiên, ăn uống đầy đủ và có đủ tiền trả trọ tối nay.',
+    2: 'Giải quyết áp lực tiền bạc. Đi làm, tiết kiệm và cẩn thận trên phố.',
+    3: `Đến <b>Trung tâm việc làm</b> phỏng vấn trước 17:00. Kết thúc với ≥ ${fmt(CFG.endingA_money)} để có khởi đầu mới.`
+  }[S.day] + (S.time >= CFG.warnTime ? '<br>🌙 <b>Về phòng ngủ ngay!</b>' : '');
+
+  $('#log').innerHTML = S.log.map(l => `<div>${l}</div>`).join('');
+}
+
+/* =========================================================
+   12. NHÂN VẬT TRÊN BẢN ĐỒ & DI CHUYỂN
+   ========================================================= */
+// Ngoại hình: skin = da, shirt = áo, sleeve = tay áo (bỏ trống = áo ba lỗ), pants = quần, leg = chân (bỏ trống = để trần)
+const LOOKS = {
+  timap: { name: 'Ti Mập', emoji: '😄', outfit: 'tank', skin: '#e2b088', shirt: '#f6f6f2', pants: '#2d6fd1', hair: '#1d1d1d', shoe: '#2f7de1', fat: true },
+  bom:   { name: 'Ông Bờm', emoji: '🤵', outfit: 'suit', skin: '#e0b48e', shirt: '#1f2633', sleeve: '#1f2633', pants: '#1f2633', leg: '#1f2633', hair: '#161616', shoe: '#0d0d0d' },
+  wang:  { name: 'WangHan', emoji: '👩', outfit: 'hot', skin: '#f3d3b6', shirt: '#f48fb1', pants: '#f4f4f4', hair: '#5a3626', longHair: true, shoe: '#f4f4f4', bag: '#e85d8f' },
+  nhi:   { name: 'Doãn Bình Nhi', emoji: '👩', outfit: 'hot', skin: '#f5dbc6', shirt: '#b8a3e8', pants: '#2b2b38', hair: '#151515', longHair: true, bun: true, shoe: '#2b2b38', bag: '#ffffff' },
+  thief: { name: 'Trộm', emoji: '🦹', outfit: 'thief', skin: '#c99772', shirt: '#151515', sleeve: '#151515', pants: '#151515', leg: '#151515', hair: '#151515', shoe: '#000', hood: true }
+};
+
+function sprite(id) {
+  const L = LOOKS[id];
+  return `<div class="sp o-${L.outfit} ${L.fat ? 'fat' : ''}" style="--skin:${L.skin};--shirt:${L.shirt};--sleeve:${L.sleeve || L.skin};--pants:${L.pants};--leg:${L.leg || L.skin};--hair:${L.hair};--shoe:${L.shoe};--bag:${L.bag || 'transparent'}">
+    ${L.longHair ? '<div class="sp-lhair"></div>' : ''}
+    <div class="sp-arm l"></div><div class="sp-arm r"></div>
+    <div class="sp-leg l"></div><div class="sp-leg r"></div>
+    <div class="sp-shorts"></div>
+    <div class="sp-body">${L.outfit === 'suit' ? '<i class="tie"></i>' : ''}</div>
+    <div class="sp-head" data-face="${id}"></div>
+    ${L.bun ? '<div class="sp-bun"></div>' : ''}
+    ${L.hood ? '<div class="sp-hood"></div>' : ''}
+  </div>`;
+}
+
+const city = $('#city');
+const ti = $('#ti');
+const STAGE_H = 720, STAGE_MIN_W = 1000, GROUND = 124;
+let SCALE = 1;
+/* Co giãn sân khấu cho phủ kín màn hình */
+function fitStage() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  SCALE = Math.min(vh / STAGE_H, vw / STAGE_MIN_W);
+  city.style.width = (vw / SCALE) + 'px';
+  city.style.height = (vh / SCALE) + 'px';
+  city.style.transform = `scale(${SCALE})`;
+}
+window.addEventListener('resize', fitStage);
+document.addEventListener('fullscreenchange', fitStage);
+fitStage();
+let walkTimer = null, stepTimer = null;
+
+function buildSprites() {
+  ti.innerHTML = `<span class="alert">❗</span><div class="sp-wrap">${sprite('timap')}</div><span class="tag">Ti Mập</span>`;
+  document.querySelectorAll('.npc').forEach(el => {
+    const id = el.dataset.npc;
+    el.innerHTML = `<span class="bubble">💬</span><div class="sp-wrap">${sprite(id)}</div><span class="tag">${LOOKS[id].name}</span>`;
+  });
+  applyFaces();
+}
+
+/* Đi tới vị trí (x tính bằng px trong khu phố, b = khoảng cách tới đáy) rồi gọi cb */
+function walkTo(x, b, cb) {
+  const W = city.clientWidth;
+  x = clamp(x, 22, W - 22);
+  b = clamp(b, GROUND - 8, GROUND + 8);
+  const cur = ti.offsetLeft, curB = city.clientHeight - ti.offsetTop - ti.offsetHeight;
+  const dist = Math.hypot(x - cur, b - curB);
+  const t = Math.max(0.12, dist / 330);
+  if (Math.abs(x - cur) > 2) ti.querySelector('.sp-wrap').classList.toggle('flip', x < cur);
+  ti.style.transition = `left ${t}s linear, bottom ${t}s linear`;
+  ti.style.left = (x / W * 100) + '%';
+  ti.style.bottom = b + 'px';
+  ti.classList.add('walking');
+  clearInterval(stepTimer); stepTimer = setInterval(SFX.step, 260);
+  const dot = document.createElement('div');
+  dot.className = 'target-dot'; dot.style.left = x + 'px'; dot.style.bottom = b + 'px';
+  city.appendChild(dot); setTimeout(() => dot.remove(), 800);
+  clearTimeout(walkTimer);
+  walkTimer = setTimeout(() => { clearInterval(stepTimer); ti.classList.remove('walking'); if (cb) cb(); }, t * 1000);
+}
+
+function centerOf(el) { const r = el.getBoundingClientRect(), c = city.getBoundingClientRect(); return (r.left - c.left + r.width / 2) / SCALE; }
+
+function walkToLoc(id) { walkTo(centerOf(city.querySelector(`.loc[data-loc="${id}"]`)), GROUND, () => openLoc(id)); }
+function walkToNpc(id) {
+  const x = centerOf(city.querySelector(`.npc[data-npc="${id}"]`));
+  walkTo(x + (x > ti.offsetLeft ? -70 : 70), GROUND, () => talk(id));
+}
+function placeAt(id) {
+  clearTimeout(walkTimer); clearInterval(stepTimer); ti.classList.remove('walking');
+  ti.style.transition = 'none';
+  const W = city.clientWidth || 1;
+  ti.style.left = (centerOf(city.querySelector(`.loc[data-loc="${id}"]`)) / W * 100) + '%';
+  ti.style.bottom = GROUND + 'px';
+}
+
+city.addEventListener('click', e => {
+  if (!S || S.over || e.target.closest('#thief')) return;
+  const npc = e.target.closest('.npc'), loc = e.target.closest('.loc');
+  if (npc) return walkToNpc(npc.dataset.npc);
+  if (loc) return walkToLoc(loc.dataset.loc);
+  const c = city.getBoundingClientRect();
+  walkTo((e.clientX - c.left) / SCALE, (c.bottom - e.clientY) / SCALE - 40);
+});
+document.querySelectorAll('.quick [data-loc]').forEach(el => el.addEventListener('click', () => { closeDrawer(); if (S && !S.over) walkToLoc(el.dataset.loc); }));
+
+/* Menu trượt */
+function openDrawer() { SFX.click(); $('#drawer').classList.add('open'); $('#drawer-bg').classList.remove('hidden'); const l = $('#log'); l.scrollTop = 0; }
+function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer-bg').classList.add('hidden'); }
+$('#btn-menu').onclick = () => $('#drawer').classList.contains('open') ? closeDrawer() : openDrawer();
+$('#btn-drawer-close').onclick = closeDrawer;
+$('#drawer-bg').onclick = closeDrawer;
+
+/* Toàn màn hình thật (F11) – trình duyệt có thể chặn khi nhúng trong trang khác */
+async function goFullscreen(silent) {
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    else if (!silent) await document.exitFullscreen();
+  } catch (e) { if (!silent) toast('⚠️ Trình duyệt không cho bật toàn màn hình ở đây – hãy mở file index.html trực tiếp hoặc nhấn F11.'); }
+}
+$('#btn-full').onclick = () => goFullscreen(false);
+
+/* =========================================================
+   13. ẢNH KHUÔN MẶT – ảnh được nhúng cố định (data URI) vào file
+   Để trống ('') thì nhân vật dùng mặt vẽ sẵn.
+   ========================================================= */
+const FACES = {
+  timap: 'data:image/jpeg;base64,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',
+  bom: 'data:image/jpeg;base64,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',
+  wang: 'data:image/jpeg;base64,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',
+  nhi: 'data:image/jpeg;base64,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'
+};
+const faceSrc = id => FACES[id] || null;
+function faceHTML(id, fallback) { const s = faceSrc(id); return s ? `<img class="fimg" src="${s}" alt="">` : fallback; }
+function applyFaces() {
+  document.querySelectorAll('.sp-head[data-face]').forEach(h => {
+    const s = faceSrc(h.dataset.face);
+    h.classList.toggle('has-img', !!s);
+    h.innerHTML = s ? `<img src="${s}" alt="">` : '';
+  });
+}
+
+/* =========================================================
+   14. TÊN TRỘM ÁO ĐEN – bấm vào hắn trước khi hắn chạm tới Ti Mập
+   ========================================================= */
+const thiefEl = $('#thief');
+const thief = { active: false, x: 0, last: 0, speed: 260 };
+let thiefTimer = null, thiefRAF = null;
+const modalOpen = () => !$('#modal').classList.contains('hidden') || $('#drawer').classList.contains('open');
+const tiX = () => ti.offsetLeft;
+
+function scheduleThief(min = 25000, max = 55000) { clearTimeout(thiefTimer); thiefTimer = setTimeout(tryThief, rand(min, max)); }
+function tryThief() {
+  if (!S || S.over) return;
+  if (thief.active || modalOpen() || S.money < 20000 || (S.dayFlags.thief || 0) >= 2) return scheduleThief(8000, 20000);
+  spawnThief();
+}
+function spawnThief() {
+  S.dayFlags.thief = (S.dayFlags.thief || 0) + 1;
+  const W = city.clientWidth;
+  thief.x = tiX() > W / 2 ? -60 : W + 60;
+  thief.speed = Math.max(Math.abs(tiX() - thief.x) / 2.8, 240);   // ~2,8 giây để chạy tới
+  thief.active = true; thief.last = performance.now();
+  thiefEl.innerHTML = `<span class="alert">💰</span><div class="sp-wrap">${sprite('thief')}</div><span class="tag">Trộm!</span>`;
+  thiefEl.className = 'walking'; thiefEl.style.transition = ''; thiefEl.style.left = thief.x + 'px';
+  ti.classList.add('alerted');
+  SFX.alarm();
+  toast('🚨 Có trộm áo đen! Bấm nhanh vào hắn!');
+  cancelAnimationFrame(thiefRAF); thiefRAF = requestAnimationFrame(thiefStep);
+}
+function thiefStep(now) {
+  if (!thief.active) return;
+  const dt = Math.min(0.05, (now - thief.last) / 1000); thief.last = now;
+  if (!modalOpen()) {               // đang mở bảng thì tạm dừng
+    const dx = tiX() - thief.x;
+    thiefEl.querySelector('.sp-wrap').classList.toggle('flip', dx < 0);
+    if (Math.abs(dx) < 30) return thiefSteal();
+    thief.x += Math.sign(dx) * Math.min(Math.abs(dx), thief.speed * dt);
+    thiefEl.style.left = thief.x + 'px';
+  }
+  thiefRAF = requestAnimationFrame(thiefStep);
+}
+function thiefRunAway() {
+  const W = city.clientWidth, dir = thief.x < tiX() ? -1 : 1;
+  thiefEl.classList.add('fleeing');
+  thiefEl.querySelector('.sp-wrap').classList.toggle('flip', dir < 0);
+  thiefEl.style.transition = 'left .9s linear';
+  thiefEl.style.left = (dir < 0 ? -100 : W + 100) + 'px';
+  setTimeout(() => { if (!thief.active) { thiefEl.className = 'hidden'; thiefEl.style.transition = ''; } }, 950);
+  ti.classList.remove('alerted');
+}
+function catchThief() {
+  if (!thief.active) return;
+  thief.active = false; cancelAnimationFrame(thiefRAF);
+  SFX.good();
+  const fx = mod({ mood: 6 });
+  log('<span class="plus">👊 Đuổi được tên trộm áo đen!</span>');
+  toast('👊 Bạn đã đuổi được tên trộm! ' + fx);
+  thiefRunAway(); render(); scheduleThief();
+}
+function thiefSteal() {
+  thief.active = false;
+  const amount = Math.floor(S.money / 2000) * 1000 || Math.floor(S.money / 2);
+  const fx = mod({ money: -amount, mood: -12 });
+  SFX.bad();
+  log(`<span class="minus">🦹 Bị trộm mất ${fmt(amount)}!</span>`);
+  thiefRunAway();
+  if (after()) return;
+  openModal('🦹 Bị trộm!', `<p class="story">Tên trộm áo đen lao tới, giật phắt chiếc ví của ${P()} rồi chạy biến vào hẻm.
+Mất một nửa số tiền trong người!</p><div class="msg err">${fx}</div>`, [{ label: 'Tức quá…', icon: '›', onClick: closeModal }]);
+  scheduleThief();
+}
+function stopThief() {
+  thief.active = false; clearTimeout(thiefTimer); cancelAnimationFrame(thiefRAF);
+  thiefEl.className = 'hidden'; ti.classList.remove('alerted');
+}
+thiefEl.addEventListener('pointerdown', e => { e.stopPropagation(); catchThief(); });
+
+/* =========================================================
+   15. KHỞI TẠO & SỰ KIỆN GIAO DIỆN
+   ========================================================= */
+function buildIntro() {
+  $('#intro-lines').innerHTML = INTRO_TEXT.map((t, i) => {
+    const strong = t.startsWith('*');
+    return `<p class="${strong ? 'strong' : ''}" style="animation-delay:${0.4 + i * 1.1}s">${strong ? t.slice(1) : t}</p>`;
+  }).join('');
+  $('#btn-start').style.animationDelay = (0.6 + INTRO_TEXT.length * 1.1) + 's';
+}
+
+function startGame() {
+  SFX.startMusic();
+  goFullscreen(true);
+  document.body.classList.add('playing');
+  S = newState();
+  log('Đặt chân đến thành phố với 500.000₫.');
+  $('#intro').classList.add('hidden');
+  $('#ending').classList.add('hidden');
+  $('#game').classList.remove('hidden');
+  fitStage();
+  render();
+  placeAt('room');
+  runEvent(DAY_STORY[1]());
+  scheduleThief(15000, 30000);
+}
+
+function resetGame() {
+  stopThief();
+  closeDrawer();
+  closeModal();
+  document.body.classList.remove('playing');
+  S = null;
+  $('#ending').classList.add('hidden');
+  $('#game').classList.add('hidden');
+  $('#intro').classList.remove('hidden');
+  buildIntro(); // chạy lại hiệu ứng chữ
+  const b = $('#btn-start'); b.style.animation = 'none'; b.offsetHeight; b.style.animation = '';
+}
+
+$('#btn-start').onclick = startGame;
+const soundBtn = $('#btn-sound');
+soundBtn.textContent = SFX.isMuted() ? '🔇' : '🔊';
+soundBtn.onclick = () => { soundBtn.textContent = SFX.toggle() ? '🔇' : '🔊'; SFX.startMusic(); };
+$('#btn-reset').onclick = () => openModal('↺ Chơi lại', '<p>Bạn có chắc muốn xóa tiến trình và chơi lại từ đầu?</p>', [
+  { label: 'Chơi lại từ đầu', cls: 'danger', icon: '↺', onClick: resetGame },
+  { label: 'Hủy', icon: '↩', onClick: closeModal }
+]);
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if ($('#drawer').classList.contains('open')) return closeDrawer();
+  if (!$('#modal').classList.contains('hidden') && !$('#m-close').classList.contains('hidden')) closeModal();
+});
+
+// Vẽ đường chân trời
+$('#skyline').innerHTML = Array.from({ length: 22 }, () => `<span style="height:${rand(35, 100)}%"></span>`).join('');
+buildIntro();
+buildSprites();
+</script>
+</body>
+</html>
